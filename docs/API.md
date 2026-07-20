@@ -1,0 +1,120 @@
+# UrbanTwin REST API
+
+本地地址：`http://127.0.0.1:8000`。交互式 OpenAPI 文档位于 `/docs`，所有业务接口以 `/api` 开头。
+
+## 分析模式
+
+| 模式 | 适用场景 | 行为 |
+| --- | --- | --- |
+| `demo` | 内置示例项目 | 返回固定且完整的演示结果 |
+| `rules` | 自定义项目、未配置模型 | 仅依据文件元数据和可提取文本生成预评估，不推断图片内容 |
+| `openai` | 已配置多模态模型 | 分析最多 4 张现场图片，并结合文本生成诊断 |
+| `rules-fallback` | 模型调用失败 | 保留失败原因，安全回落到规则预评估 |
+
+可通过 `GET /api/capabilities` 获取当前服务模式、支持输入和限制。
+
+## 核心流程
+
+### 1. 创建项目
+
+```http
+POST /api/projects
+Content-Type: application/json
+
+{
+  "name": "玄武区示范社区",
+  "location": "江苏省南京市玄武区",
+  "latitude": 32.061,
+  "longitude": 118.805
+}
+```
+
+更新基本信息使用 `PATCH /api/projects/{project_id}`，字段均为可选。
+
+### 2. 上传资料
+
+```http
+POST /api/projects/{project_id}/uploads
+Content-Type: multipart/form-data
+```
+
+表单字段名为 `files`，支持多文件。当前支持图片、TXT、Markdown 和可提取文字的 PDF；单文件最大 50MB、单次最多 20 个。上传采用整批校验和回滚，不会留下半批文件。
+
+### 3. 启动并查询分析任务
+
+```http
+POST /api/projects/{project_id}/analyze
+```
+
+返回 `202 Accepted`：
+
+```json
+{
+  "message": "诊断任务已启动",
+  "project_id": 2,
+  "job": {
+    "id": 8,
+    "status": "queued",
+    "progress": 1,
+    "current_stage": "任务已排队",
+    "ai_mode": "rules"
+  }
+}
+```
+
+任务查询：
+
+- `GET /api/jobs/{job_id}`：查询单个任务
+- `GET /api/projects/{project_id}/jobs`：查询项目最近任务
+- `GET /api/projects/{project_id}`：获取项目、最新任务和完整诊断结果
+
+任务状态为 `queued | running | completed | failed`。当前版本使用单服务进程内后台任务；服务重启时未完成任务会明确标记为失败，可重新发起，不会长期卡在运行中。
+
+### 4. 人工复核问题点
+
+```http
+PATCH /api/projects/{project_id}/issues/{issue_id}
+Content-Type: application/json
+
+{
+  "status": "confirmed",
+  "reviewer": "张工",
+  "note": "现场踏勘确认",
+  "latitude": 32.0612,
+  "longitude": 118.8053,
+  "severity": "high"
+}
+```
+
+`status` 可为 `pending | confirmed | rejected`。复核后 Markdown 和 PDF 会自动重生成；被排除的问题不进入新报告。
+
+问题清单与复核统计：`GET /api/projects/{project_id}/issues`。
+
+### 5. 获取交付物
+
+- `GET /api/projects/{project_id}/report.pdf`
+- `GET /api/projects/{project_id}/report.md`
+- `GET /api/projects/{project_id}/export.json`
+
+JSON 导出适合接入机构项目管理、GIS 或数据中台。
+
+## 其他接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/health` | 服务、数据库和分析模式健康检查 |
+| GET | `/api/demo` | 内置只读示例 |
+| GET | `/api/projects` | 项目列表 |
+| DELETE | `/api/projects/{id}/uploads/{file_id}` | 删除资料并使旧结果失效 |
+| DELETE | `/api/projects/{id}` | 删除非示例项目及本地文件 |
+
+所有响应包含 `X-Request-ID` 与 `X-Process-Time-Ms`，便于日志关联和性能观测。错误使用 FastAPI 标准 JSON：
+
+```json
+{"detail": "错误说明"}
+```
+
+## 生产集成边界
+
+当前版本定位为单机构 MVP。上线前应在反向代理或 API 网关增加统一身份认证、HTTPS、限流与审计；大量并发分析应把 `analysis_jobs` 接入 Celery、RQ 或云任务队列，并把本地上传目录替换为对象存储。
+
