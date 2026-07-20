@@ -1,0 +1,49 @@
+name: 功能建议
+description: 提议一个明确、可验证的改进
+title: "[Feature]: "
+labels:
+  - enhancement
+body:
+  - type: checkboxes
+    attributes:
+      label: 提交前检查
+      options:
+        - label: 我已搜索现有 Issue，未发现相同建议
+          required: true
+
+  - type: textarea
+    attributes:
+      label: 需要解决的问题
+      description: 描述实际使用场景、当前阻碍和目标用户。
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 建议方案
+      description: 说明期望的交互、接口或数据流，以及如何判断完成。
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 可选方案
+      description: 列出已经尝试或考虑过的替代方式。
+
+  - type: dropdown
+    attributes:
+      label: 主要影响范围
+      options:
+        - 产品与交互
+        - 前端
+        - 后端与 API
+        - 数据与算法
+        - 部署与运维
+        - 文档
+    validations:
+      required: true
+
+  - type: textarea
+    attributes:
+      label: 数据、安全或合规影响
+      description: 如涉及居民数据、文件上传、外部模型或自动化决策，请说明风险和保护措施。

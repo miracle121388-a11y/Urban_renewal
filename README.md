@@ -1,143 +1,218 @@
-# UrbanTwin 城市更新诊断工作台
+<div align="center">
 
-UrbanTwin 是面向城市更新设计院、街道和社区规划团队的单机构 MVP。它将现场图片、居民访谈和历史资料组织为可追溯证据链，完成资料预检、空间问题诊断、居民需求提取、方案比选、人工复核和报告交付。
+# UrbanTwin
 
-系统刻意保留“人机协同”边界：AI 发现的问题必须经过专业人员确认；没有配置多模态模型时，自定义项目只生成规则预评估，不会把示例结论伪装成真实视觉识别。
+### 多模态城市更新诊断与人机协同决策工作台
 
-## 可落地闭环
+把现场图片、居民访谈和历史资料转化为可复核的问题地图、更新方案与专业报告。
 
-```text
-创建项目 → 上传图片/访谈/PDF → 启动持久任务 → 查询进度
-         → 问题地图 → 人工确认或排除 → 自动更新报告
-         → PDF / Markdown / JSON 对外交付
+[![CI](https://github.com/miracle121388-a11y/Urban_renewal/actions/workflows/ci.yml/badge.svg)](https://github.com/miracle121388-a11y/Urban_renewal/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.116-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=0b1f2a)
+![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)
+
+[快速开始](#-三分钟启动) · [功能](#-核心能力) · [架构](#-系统架构) · [API](docs/API.md) · [贡献](CONTRIBUTING.md) · [路线图](#-路线图)
+
+</div>
+
+![UrbanTwin dashboard](docs/assets/dashboard.png)
+
+## 为什么做 UrbanTwin？
+
+传统城市更新前期研判依赖大量现场踏勘、访谈整理和跨专业沟通。通用聊天机器人能生成文字，却很难形成可追溯、可定位、可人工确认的业务成果。
+
+UrbanTwin 将 AI 放入真实工作流，而不是替代专业判断：
+
+- 每个问题关联现场或文本证据；
+- 问题点可以确认、排除、修正坐标与风险等级；
+- 人工复核后自动更新 PDF、Markdown 和 JSON；
+- 没有模型时只输出规则预评估，不伪装成视觉识别结果。
+
+> [!IMPORTANT]
+> UrbanTwin 用于城市更新前期研判，不替代结构安全鉴定、工程勘察、法定规划、造价咨询或行政决策。
+
+## ✨ 核心能力
+
+| 能力 | 说明 | 交付物 |
+| --- | --- | --- |
+| 多源资料管理 | 批量上传 JPG/PNG/WEBP、TXT、Markdown、可提取文字 PDF | 可追溯证据库 |
+| 视觉与规则诊断 | OpenAI 多模态识别；无 Key 时执行诚实的文本规则预评估 | 五维指标、问题清单 |
+| GIS 问题地图 | 高/中/低风险落点与证据详情 | 空间问题图谱 |
+| 居民需求洞察 | 高频诉求、群体差异与潜在冲突 | 需求矩阵 |
+| 更新方案比选 | 三类策略、五维评分、投资与分期行动 | 方案组合建议 |
+| 人工复核闭环 | 确认、排除、修正问题并记录复核人 | 已审核问题库 |
+| 多格式交付 | 复核后自动重生成成果 | PDF、Markdown、JSON |
+| 系统对接 | OpenAPI、任务状态、请求 ID 和结构化导出 | REST API |
+
+## 🚀 三分钟启动
+
+### Docker Compose（推荐）
+
+```bash
+git clone https://github.com/miracle121388-a11y/Urban_renewal.git
+cd Urban_renewal
+docker compose up --build
 ```
 
-已实现：
+打开 <http://localhost:8080>。默认使用规则预评估，内置示例无需 API Key。
 
-- React + TypeScript 城市更新工作台与 Leaflet 问题地图
-- FastAPI、SQLite、事务式文件上传和任务历史
-- 图片、TXT、Markdown、可提取文字 PDF
-- OpenAI 多模态适配器与安全降级
-- 居民诉求规则提取、三套方案和分期建议
-- 问题点人工确认、误报排除、坐标和风险等级修正接口
-- 复核后自动重生成中文 PDF 与 Markdown
-- JSON 数据出口，便于接入 GIS、项目管理或数据中台
-- 内置只读南京示例，启动后可一键体验
-
-## 三种分析模式
-
-| 模式 | 行为 |
-| --- | --- |
-| `demo` | 仅用于内置示例，展示完整诊断链路 |
-| `rules` | 自定义项目未配置模型时，只分析文本和资料完整性，明确标注“待现场复核” |
-| `openai` | 对最多 4 张图片执行多模态诊断；调用失败自动回落为 `rules-fallback` |
-
-这种区分避免在没有模型或证据不足时生成看似专业、实际不可核验的结论。
-
-## 本地启动
+### 本地开发
 
 要求：Python 3.11+、Node.js 20+。
 
-后端：
-
-```powershell
+```bash
+# 终端 1：API
 cd backend
 python -m pip install -r requirements.txt
 python main.py
 ```
 
-前端：
-
-```powershell
+```bash
+# 终端 2：Web
 cd frontend
 npm install
 npm run dev
 ```
 
-访问：
+| 服务 | 地址 |
+| --- | --- |
+| 工作台 | <http://127.0.0.1:5173> |
+| API | <http://127.0.0.1:8000> |
+| Swagger UI | <http://127.0.0.1:8000/docs> |
 
-- 工作台：<http://127.0.0.1:5173>
-- API：<http://127.0.0.1:8000>
-- OpenAPI：<http://127.0.0.1:8000/docs>
+Windows 用户也可以在安装 Python 依赖后双击 `start-dev.bat`。
 
-Windows 也可以在安装完 Python 依赖后双击 `start-dev.bat`。
+## 🧠 分析模式
 
-## 启用真实多模态分析
+UrbanTwin 明确区分演示、预评估和真实多模态分析：
 
-```powershell
+| 模式 | 触发条件 | 输出边界 |
+| --- | --- | --- |
+| `demo` | 内置只读示例 | 展示完整产品链路，不对应真实住区 |
+| `rules` | 自定义项目未配置模型 | 仅分析文件元数据与可提取文本；图片标记为待复核 |
+| `openai` | `AI_PROVIDER=openai` 且配置 Key | 分析最多 4 张现场图片并结合访谈文本 |
+| `rules-fallback` | 模型调用失败 | 记录失败原因并安全回落，不中断项目 |
+
+启用真实多模态模型：
+
+```bash
 cd backend
-Copy-Item .env.example .env
+cp .env.example .env
 ```
-
-编辑 `backend/.env`：
 
 ```dotenv
 AI_PROVIDER=openai
-OPENAI_API_KEY=在本机设置的 API Key
+OPENAI_API_KEY=your-key
 OPENAI_MODEL=gpt-4o-mini
 ```
 
-密钥只保存在后端，不会发送给浏览器，也不能提交到 Git。
+密钥只保存在后端，`.env` 已被 Git 忽略。
 
-## REST 接口
+## 🏗 系统架构
 
-完整说明见 [docs/API.md](docs/API.md)。常用接口：
+```mermaid
+flowchart LR
+    U[规划师 / 街道 / 设计团队] --> W[React 工作台]
+    W -->|REST + Multipart| A[FastAPI]
+    A --> F[事务式文件存储]
+    A --> J[(SQLite 任务与项目)]
+    A --> P{分析适配器}
+    P --> R[规则预评估]
+    P --> V[OpenAI Vision]
+    R --> H[人工复核]
+    V --> H
+    H --> G[PDF / Markdown / JSON]
+    W --> M[Leaflet / OpenStreetMap]
+```
 
-| 方法 | 路径 | 用途 |
-| --- | --- | --- |
-| GET | `/api/health` | 服务与数据库健康检查 |
-| GET | `/api/capabilities` | 查询输入类型、限制和分析模式 |
-| POST | `/api/projects` | 创建项目 |
-| PATCH | `/api/projects/{id}` | 更新项目位置和名称 |
-| POST | `/api/projects/{id}/uploads` | 批量上传资料 |
-| POST | `/api/projects/{id}/analyze` | 创建分析任务 |
-| GET | `/api/jobs/{job_id}` | 查询任务进度 |
-| PATCH | `/api/projects/{id}/issues/{issue_id}` | 人工复核问题 |
-| GET | `/api/projects/{id}/export.json` | 导出结构化结果 |
+更多设计决策见 [架构文档](docs/ARCHITECTURE.md)。
 
-API 响应包含 `X-Request-ID` 和耗时响应头，方便接入日志系统。
+## 🔌 API 与系统集成
 
-## 测试与构建
+完整接口、请求示例和生产边界见 [docs/API.md](docs/API.md)。
 
-```powershell
+```bash
+# 服务能力
+curl http://127.0.0.1:8000/api/capabilities
+
+# 创建项目
+curl -X POST http://127.0.0.1:8000/api/projects \
+  -H "Content-Type: application/json" \
+  -d '{"name":"示范社区","location":"江苏省南京市"}'
+```
+
+关键接口：
+
+- `POST /api/projects/{id}/uploads`：事务式批量上传；
+- `POST /api/projects/{id}/analyze`：创建持久化分析任务；
+- `GET /api/jobs/{job_id}`：查询任务状态；
+- `PATCH /api/projects/{id}/issues/{issue_id}`：人工复核；
+- `GET /api/projects/{id}/export.json`：对接 GIS 或数据中台。
+
+## ✅ 质量保障
+
+```bash
+# 后端
 cd backend
 python -m unittest discover -s tests -v
 python -m compileall -q app main.py
 
-cd ..\frontend
+# 前端
+cd ../frontend
 npm run typecheck
 npm run build
 ```
 
-测试覆盖规则预评估、任务状态、问题复核、报告生成、JSON 导出和非法文件整批拒绝。
+GitHub Actions 会在每次 Push 和 Pull Request 上运行相同检查。测试覆盖任务状态、规则预评估、非法文件回滚、问题复核、报告重生成和 JSON 导出。
 
-## Docker
-
-```powershell
-docker compose up --build
-```
-
-访问 <http://localhost:8080>。SQLite、上传资料和报告使用命名卷持久化。
-
-## 目录
+## 📁 仓库结构
 
 ```text
-backend/
-  app/
-    api.py          REST 接口与人工复核
-    agent.py        规则/多模态分析流水线
-    db.py           SQLite 与任务数据模型
-    reporting.py    PDF / Markdown 报告
-  tests/            API 回归测试
-frontend/
-  src/              工作台、地图、需求、方案与报告
-docs/API.md         对接文档
-docker-compose.yml  单机部署
+Urban_renewal/
+├─ .github/                 Issue、PR、CI 与依赖更新配置
+├─ backend/
+│  ├─ app/                  API、分析流水线、数据库和报告
+│  ├─ static/demo/          脱敏演示素材
+│  └─ tests/                API 回归测试
+├─ frontend/
+│  └─ src/                  工作台、地图、需求、方案和报告
+├─ docs/
+│  ├─ API.md                REST 对接文档
+│  └─ ARCHITECTURE.md       架构与生产演进
+├─ docker-compose.yml
+└─ README.md
 ```
 
-## 生产边界
+## 🗺 路线图
 
-当前版本适合试点、比赛展示和单机构内部部署。正式上线前还需在 API 网关补充身份认证、HTTPS、限流、审计与备份；大规模任务应接入外部队列和对象存储；扫描 PDF 需接 OCR；所有居民资料应先完成授权、脱敏和留存周期设置。
+- [x] 图片、文本与 PDF 证据库
+- [x] 规则/多模态双分析模式
+- [x] 人工复核与多格式报告
+- [x] 持久任务、API 和 Docker 部署
+- [ ] OCR 与扫描 PDF
+- [ ] 对象存储和外部任务队列
+- [ ] 项目级权限、审计与数据留存策略
+- [ ] 机构 GIS 底图与问题点批量编辑
+- [ ] 造价指标库和方案版本对比
 
-内置街景为 AI 生成的演示素材，不对应真实住区或居民，不可作为实际项目证据。AI 输出不替代结构安全鉴定、工程勘察、法定规划与造价咨询。
+路线图讨论请使用 [Feature Request](https://github.com/miracle121388-a11y/Urban_renewal/issues/new?template=feature_request.yml)。
+
+## 🤝 参与贡献
+
+欢迎规划、建筑、GIS、后端、前端和 AI 工程方向的贡献。提交代码前请阅读：
+
+- [贡献指南](CONTRIBUTING.md)
+- [行为准则](CODE_OF_CONDUCT.md)
+- [安全策略](SECURITY.md)
+- [变更记录](CHANGELOG.md)
+
+## 数据与合规
+
+内置街景为 AI 生成的演示素材，不对应真实住区或居民，不可作为实际项目证据。上传居民访谈、可识别人脸的影像或项目内部资料前，应完成授权、脱敏和留存周期设置。
+
+## 许可证
+
+仓库维护者尚未选择开源许可证。在添加明确的 `LICENSE` 之前，代码默认保留所有权利，不应接受外部代码贡献。首次公开发布前建议根据专利授权和商业使用需求，在 MIT 与 Apache-2.0 等许可证中完成选择。
 
