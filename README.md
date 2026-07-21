@@ -7,6 +7,7 @@
 把现场图片、居民访谈和历史资料转化为可复核的问题地图、更新方案与专业报告。
 
 [![CI](https://github.com/miracle121388-a11y/Urban_renewal/actions/workflows/ci.yml/badge.svg)](https://github.com/miracle121388-a11y/Urban_renewal/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-0f766e.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)
 ![Node.js](https://img.shields.io/badge/Node.js-20%2B-339933?logo=nodedotjs&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.116-009688?logo=fastapi&logoColor=white)
@@ -43,6 +44,7 @@ UrbanTwin 将 AI 放入真实工作流，而不是替代专业判断：
 | 居民需求洞察 | 高频诉求、群体差异与潜在冲突 | 需求矩阵 |
 | 更新方案比选 | 三类策略、五维评分、投资与分期行动 | 方案组合建议 |
 | 人工复核闭环 | 确认、排除、修正问题并记录复核人 | 已审核问题库 |
+| 项目生命周期 | 编辑名称与地图中心、安全删除项目及关联资料 | 可维护项目档案 |
 | 多格式交付 | 复核后自动重生成成果 | PDF、Markdown、JSON |
 | 系统对接 | OpenAPI、任务状态、请求 ID 和结构化导出 | REST API |
 
@@ -182,6 +184,7 @@ Urban_renewal/
 │  ├─ API.md                REST 对接文档
 │  └─ ARCHITECTURE.md       架构与生产演进
 ├─ docker-compose.yml
+├─ LICENSE                  MIT 开源许可证
 └─ README.md
 ```
 
@@ -214,5 +217,4 @@ Urban_renewal/
 
 ## 许可证
 
-仓库维护者尚未选择开源许可证。在添加明确的 `LICENSE` 之前，代码默认保留所有权利，不应接受外部代码贡献。首次公开发布前建议根据专利授权和商业使用需求，在 MIT 与 Apache-2.0 等许可证中完成选择。
-
+本项目采用 [MIT License](LICENSE)。你可以自由使用、修改和分发本项目，但须保留原始版权与许可声明。城市更新业务数据、底图和第三方模型仍受各自的授权条款约束。

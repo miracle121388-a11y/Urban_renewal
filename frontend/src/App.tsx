@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, BarChart3, FileText, LayoutDashboard, LoaderCircle, Map, RefreshCw, WifiOff, X } from "lucide-react";
 import { api } from "./lib/api";
-import type { Project, ProjectDetail, ViewKey } from "./types";
+import type { IssueReviewPayload, Project, ProjectDetail, ViewKey } from "./types";
 import { Sidebar } from "./components/Sidebar";
 import { Topbar } from "./components/Topbar";
 import { AnalysisProgress, NewProjectModal, UploadWorkspace } from "./components/ProjectSetup";
+import { ProjectManagementModal } from "./components/ProjectManagement";
 import { Overview } from "./components/Overview";
 import { EvidencePage } from "./components/Evidence";
 import { DiagnosisPage } from "./components/Diagnosis";
@@ -23,6 +24,7 @@ export default function App() {
   const [fatal, setFatal] = useState("");
   const [notice, setNotice] = useState<{ type: "error" | "success"; message: string } | null>(null);
   const [newProjectOpen, setNewProjectOpen] = useState(false);
+  const [projectManagementOpen, setProjectManagementOpen] = useState(false);
 
   const refreshProjects = useCallback(async () => {
     const response = await api.listProjects();
@@ -142,12 +144,38 @@ export default function App() {
     finally { setBusy(false); }
   };
 
-  const reviewIssue = async (issueId: string, status: "pending" | "confirmed" | "rejected") => {
+  const updateProject = async (payload: Pick<Project, "name" | "location" | "latitude" | "longitude">) => {
+    if (!detail) return;
+    const response = await api.updateProject(detail.project.id, payload);
+    setDetail(response);
+    await refreshProjects();
+    setNotice({ type: "success", message: "项目信息已更新" });
+  };
+
+  const deleteProject = async () => {
+    if (!detail) return;
+    const deletedId = detail.project.id;
+    await api.deleteProject(deletedId);
+    setProjectManagementOpen(false);
+    setDetail(null);
+    localStorage.removeItem("urbantwin-active-project");
+    setView("overview");
+    setNotice({ type: "success", message: "项目及关联资料已删除" });
+    try {
+      const remaining = await refreshProjects();
+      const next = remaining.find((item) => item.is_demo) || remaining[0];
+      if (next) await loadProject(next.id, true);
+    } catch {
+      setNotice({ type: "error", message: "项目已删除，但项目列表刷新失败，请重新载入页面" });
+    }
+  };
+
+  const reviewIssue = async (issueId: string, payload: IssueReviewPayload) => {
     if (!detail) return;
     try {
-      await api.reviewIssue(detail.project.id, issueId, { status, reviewer: "工作台用户" });
+      await api.reviewIssue(detail.project.id, issueId, payload);
       await loadProject(detail.project.id, true);
-      setNotice({ type: "success", message: status === "confirmed" ? "问题已确认并同步更新报告" : status === "rejected" ? "误报已排除并同步更新报告" : "问题已恢复为待复核" });
+      setNotice({ type: "success", message: payload.status === "confirmed" ? "问题已确认并同步更新报告" : payload.status === "rejected" ? "误报已排除并同步更新报告" : "问题已恢复为待复核" });
     } catch (error) {
       showError(error);
       throw error;
@@ -164,13 +192,14 @@ export default function App() {
     <div className="min-h-screen">
       <Sidebar view={view} onView={setView} projects={projects} activeProjectId={detail?.project.id} onProject={(id) => void selectProject(id)} onCreate={() => setNewProjectOpen(true)} />
       <div className="lg:pl-[246px]">
-        <Topbar project={detail?.project} aiMode={detail?.ai_mode || "mock"} onDemo={() => void openDemo()} onCreate={() => setNewProjectOpen(true)} />
+        <Topbar project={detail?.project} aiMode={detail?.ai_mode || "mock"} onDemo={() => void openDemo()} onCreate={() => setNewProjectOpen(true)} onManage={() => setProjectManagementOpen(true)} />
         <main className="mx-auto min-h-[calc(100vh-70px)] max-w-[1580px] px-4 py-6 pb-24 sm:px-7 lg:px-9 lg:py-8">
           {loading && !detail ? <LoadingScreen /> : detail ? <Workspace detail={detail} view={view} onView={setView} busy={busy} onUpload={uploadFiles} onDelete={deleteFile} onAnalyze={analyze} onReview={reviewIssue} /> : <LoadingScreen />}
         </main>
       </div>
       <MobileNav view={view} onView={setView} />
       <NewProjectModal open={newProjectOpen} onClose={() => setNewProjectOpen(false)} onCreate={createProject} />
+      <ProjectManagementModal open={projectManagementOpen} project={detail?.project || null} onClose={() => setProjectManagementOpen(false)} onUpdate={updateProject} onDelete={deleteProject} />
       {notice && <Toast type={notice.type} message={notice.message} onClose={() => setNotice(null)} />}
     </div>
   );
@@ -184,7 +213,7 @@ function Workspace({ detail, view, onView, busy, onUpload, onDelete, onAnalyze, 
   onUpload: (files: File[]) => Promise<void>;
   onDelete: (fileId: number) => Promise<void>;
   onAnalyze: () => Promise<void>;
-  onReview: (issueId: string, status: "pending" | "confirmed" | "rejected") => Promise<void>;
+  onReview: (issueId: string, payload: IssueReviewPayload) => Promise<void>;
 }) {
   const { project, files, analysis } = detail;
   if (["queued", "analyzing"].includes(project.status)) return <AnalysisProgress project={project} />;

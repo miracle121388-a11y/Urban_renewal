@@ -26,7 +26,7 @@ body:
   - type: input
     attributes:
       label: 版本或提交
-      description: 例如 v1.1.0 或 Git commit SHA
+      description: 例如 v1.2.0 或 Git commit SHA
       placeholder: main@abcdef0
     validations:
       required: true

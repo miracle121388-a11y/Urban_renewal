@@ -29,7 +29,7 @@ Content-Type: application/json
 }
 ```
 
-更新基本信息使用 `PATCH /api/projects/{project_id}`，字段均为可选。
+更新基本信息使用 `PATCH /api/projects/{project_id}`，字段均为可选。名称和位置会去除首尾空格，且至少包含 2 个有效字符。分析运行期间禁止修改项目信息并返回 `409`，避免地图中心和分析结果不一致。
 
 ### 2. 上传资料
 
@@ -86,7 +86,7 @@ Content-Type: application/json
 }
 ```
 
-`status` 可为 `pending | confirmed | rejected`。复核后 Markdown 和 PDF 会自动重生成；被排除的问题不进入新报告。
+`status` 可为 `pending | confirmed | rejected`。确认或排除问题时必须填写复核人。风险等级、坐标和备注会保存在复核记录中；复核后 Markdown 和 PDF 会自动重生成，被排除的问题不进入新报告。
 
 问题清单与复核统计：`GET /api/projects/{project_id}/issues`。
 
@@ -106,7 +106,7 @@ JSON 导出适合接入机构项目管理、GIS 或数据中台。
 | GET | `/api/demo` | 内置只读示例 |
 | GET | `/api/projects` | 项目列表 |
 | DELETE | `/api/projects/{id}/uploads/{file_id}` | 删除资料并使旧结果失效 |
-| DELETE | `/api/projects/{id}` | 删除非示例项目及本地文件 |
+| DELETE | `/api/projects/{id}` | 删除非示例项目及本地文件；运行中的项目返回 `409` |
 
 所有响应包含 `X-Request-ID` 与 `X-Process-Time-Ms`，便于日志关联和性能观测。错误使用 FastAPI 标准 JSON：
 
@@ -117,4 +117,3 @@ JSON 导出适合接入机构项目管理、GIS 或数据中台。
 ## 生产集成边界
 
 当前版本定位为单机构 MVP。上线前应在反向代理或 API 网关增加统一身份认证、HTTPS、限流与审计；大量并发分析应把 `analysis_jobs` 接入 Celery、RQ 或云任务队列，并把本地上传目录替换为对象存储。
-

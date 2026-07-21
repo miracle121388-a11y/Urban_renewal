@@ -24,7 +24,7 @@ async def lifespan(_: FastAPI):
 app = FastAPI(
     title="UrbanTwin API",
     description="多模态城市更新诊断智能体后端服务",
-    version="1.1.0",
+    version="1.2.0",
     docs_url="/docs",
     redoc_url=None,
     lifespan=lifespan,

@@ -1,4 +1,4 @@
-import { Bell, ChevronDown, MapPin, Menu, Plus, Sparkles } from "lucide-react";
+import { MapPin, Menu, Plus, Settings2, Sparkles } from "lucide-react";
 import type { Project } from "../types";
 import { Badge, Button } from "./ui";
 import { Brand } from "./Brand";
@@ -12,7 +12,7 @@ const statusLabel: Record<string, { label: string; tone: "slate" | "green" | "am
   failed: { label: "分析失败", tone: "red" },
 };
 
-export function Topbar({ project, aiMode, onDemo, onCreate }: { project?: Project; aiMode: string; onDemo: () => void; onCreate: () => void }) {
+export function Topbar({ project, aiMode, onDemo, onCreate, onManage }: { project?: Project; aiMode: string; onDemo: () => void; onCreate: () => void; onManage: () => void }) {
   const status = statusLabel[project?.status || "draft"];
   const mode = aiMode === "openai" ? { label: "实时 AI", tone: "green" as const, dot: "bg-emerald-500" } : aiMode === "demo" ? { label: "示例模式", tone: "slate" as const, dot: "bg-slate-400" } : { label: "规则预评估", tone: "amber" as const, dot: "bg-amber-500" };
   return (
@@ -24,7 +24,6 @@ export function Topbar({ project, aiMode, onDemo, onCreate }: { project?: Projec
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <h1 className="truncate text-sm font-semibold text-ink sm:text-[15px]">{project.name}</h1>
-              <ChevronDown size={13} className="hidden text-slate-400 sm:block" />
               <Badge tone={status.tone} className="hidden sm:inline-flex">{status.label}</Badge>
             </div>
             <p className="mt-1 flex items-center gap-1 truncate text-[10px] text-slate-400"><MapPin size={10} /> {project.location}</p>
@@ -36,9 +35,9 @@ export function Topbar({ project, aiMode, onDemo, onCreate }: { project?: Projec
           <span className={`mr-1.5 h-1.5 w-1.5 rounded-full ${mode.dot}`} />
           {mode.label}
         </Badge>
+        {project && !project.is_demo && !["queued", "analyzing"].includes(project.status) && <button type="button" onClick={onManage} className="rounded-xl p-2 text-slate-500 transition hover:bg-white hover:text-pine-700" aria-label="管理当前项目" title="管理当前项目"><Settings2 size={17} /></button>}
         <Button variant="secondary" size="sm" onClick={onDemo}><Sparkles size={14} /> <span className="hidden sm:inline">一键体验</span></Button>
         <Button size="sm" onClick={onCreate}><Plus size={14} /> <span className="hidden sm:inline">新建项目</span></Button>
-        <button className="relative ml-1 rounded-xl p-2 text-slate-500 hover:bg-white"><Bell size={17} /><span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-orange-500 ring-2 ring-canvas" /></button>
       </div>
     </header>
   );

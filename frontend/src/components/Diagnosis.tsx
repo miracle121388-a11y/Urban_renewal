@@ -1,10 +1,10 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { divIcon } from "leaflet";
 import { CircleMarker, MapContainer, Marker, Popup, TileLayer } from "react-leaflet";
-import { AlertTriangle, ArrowRight, CheckCircle2, Crosshair, MapPinned, RotateCcw, ShieldAlert, XCircle } from "lucide-react";
-import type { Issue, Project } from "../types";
+import { AlertTriangle, ArrowRight, Crosshair, LoaderCircle, MapPinned, PencilLine, Save, ShieldAlert, X } from "lucide-react";
+import type { Issue, IssueReviewPayload, Project } from "../types";
 import { cn } from "../lib/cn";
-import { Badge, Card, SectionHeading } from "./ui";
+import { Badge, Button, Card, SectionHeading } from "./ui";
 
 const severityMeta = {
   high: { label: "高风险", color: "#dc2626", tone: "red" as const, bg: "bg-red-50", text: "text-red-700" },
@@ -32,7 +32,7 @@ export function IssueMap({ project, issues, compact = false }: { project: Projec
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
         <div>
           <p className="text-xs font-semibold text-ink">空间问题地图</p>
-          <p className="mt-1 text-[10px] text-slate-400">AI 识别结果已按现场坐标落点 · 坐标需勘察复核</p>
+          <p className="mt-1 text-[10px] text-slate-400">问题点按分析或复核坐标落点 · 未复核坐标为项目中心近似</p>
         </div>
         <div className="hidden items-center gap-3 text-[10px] text-slate-500 sm:flex">
           {Object.entries(severityMeta).map(([key, item]) => <span key={key} className="flex items-center gap-1.5"><i className="h-2 w-2 rounded-full" style={{ background: item.color }} />{item.label}</span>)}
@@ -50,7 +50,7 @@ export function IssueMap({ project, issues, compact = false }: { project: Projec
             ))}
           </MapContainer>
           <div className="pointer-events-none absolute left-4 top-4 z-[400] rounded-xl border border-white/70 bg-white/90 px-3 py-2 shadow-soft backdrop-blur">
-            <p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-700"><Crosshair size={12} className="text-pine-600" /> 诊断范围约 8.6 ha</p>
+            <p className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-700"><Crosshair size={12} className="text-pine-600" /> 项目中心 {project.latitude.toFixed(4)}, {project.longitude.toFixed(4)}</p>
           </div>
         </div>
         <div className={cn("border-slate-100 bg-white", compact ? "border-l" : "border-l")}>
@@ -82,21 +82,17 @@ export function IssueMap({ project, issues, compact = false }: { project: Projec
   );
 }
 
-export function DiagnosisPage({ project, issues, onReview }: { project: Project; issues: Issue[]; onReview: (issueId: string, status: "pending" | "confirmed" | "rejected") => Promise<void> }) {
+export function DiagnosisPage({ project, issues, onReview }: { project: Project; issues: Issue[]; onReview: (issueId: string, payload: IssueReviewPayload) => Promise<void> }) {
   const highCount = issues.filter((item) => item.severity === "high").length;
-  const [reviewing, setReviewing] = useState<string | null>(null);
-  const review = async (issueId: string, status: "pending" | "confirmed" | "rejected") => {
-    setReviewing(issueId);
-    try { await onReview(issueId, status); }
-    finally { setReviewing(null); }
-  };
+  const reviewedCount = issues.filter((item) => item.review.status !== "pending").length;
+  const [selectedIssue, setSelectedIssue] = useState<Issue | null>(null);
   return (
     <div className="animate-in space-y-6">
       <SectionHeading eyebrow="Spatial diagnosis" title="建筑与公共空间诊断" description="基于视觉证据与空间位置的风险识别，优先处理安全底线问题。" />
       <div className="grid gap-3 sm:grid-cols-3">
         <MiniStat icon={ShieldAlert} value={String(highCount)} label="高风险问题" note="建议纳入 P0 风险清零" tone="red" />
         <MiniStat icon={AlertTriangle} value={String(issues.length)} label="问题点总数" note="覆盖 5 个专业类别" tone="amber" />
-        <MiniStat icon={MapPinned} value="8.6 ha" label="研判范围" note="坐标采用项目中心近似" tone="green" />
+        <MiniStat icon={MapPinned} value={`${reviewedCount}/${issues.length}`} label="已处理问题" note="确认或排除后自动更新报告" tone="green" />
       </div>
       <IssueMap project={project} issues={issues} />
       <div className="grid gap-3 lg:grid-cols-2">
@@ -109,17 +105,82 @@ export function DiagnosisPage({ project, issues, onReview }: { project: Project;
             <p className="mt-3 text-xs leading-5 text-slate-500">{issue.description}</p>
             <div className="mt-4 rounded-xl bg-slate-50 p-3"><p className="text-[10px] font-semibold text-pine-700">更新建议</p><p className="mt-1 text-[11px] leading-5 text-slate-600">{issue.recommendation}</p></div>
             <p className="mt-3 text-[10px] text-slate-400">证据链：{issue.evidence}</p>
+            <p className="mt-1 text-[10px] text-slate-400">坐标：{issue.lat.toFixed(6)}, {issue.lng.toFixed(6)}{issue.review.reviewer ? ` · 复核人：${issue.review.reviewer}` : ""}</p>
             {issue.review.note && <p className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-[10px] text-blue-700">复核备注：{issue.review.note}</p>}
-            <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-              <button disabled={reviewing === issue.id} onClick={() => void review(issue.id, "confirmed")} className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-[10px] font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"><CheckCircle2 size={13} /> 确认问题</button>
-              <button disabled={reviewing === issue.id} onClick={() => void review(issue.id, "rejected")} className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-[10px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"><XCircle size={13} /> 标记误报</button>
-              {issue.review.status !== "pending" && <button disabled={reviewing === issue.id} onClick={() => void review(issue.id, "pending")} className="inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-3 py-2 text-[10px] font-semibold text-slate-600 hover:bg-slate-200 disabled:opacity-50"><RotateCcw size={13} /> 恢复待复核</button>}
+            <div className="mt-4 flex justify-end border-t border-slate-100 pt-4">
+              <Button variant="secondary" size="sm" onClick={() => setSelectedIssue(issue)}><PencilLine size={13} /> {issue.review.status === "pending" ? "开始复核" : "修改复核"}</Button>
             </div>
           </Card>
         ))}
       </div>
+      {selectedIssue && <IssueReviewModal key={selectedIssue.id} issue={selectedIssue} onClose={() => setSelectedIssue(null)} onSave={async (payload) => { await onReview(selectedIssue.id, payload); setSelectedIssue(null); }} />}
     </div>
   );
+}
+
+function IssueReviewModal({ issue, onClose, onSave }: { issue: Issue; onClose: () => void; onSave: (payload: IssueReviewPayload) => Promise<void> }) {
+  const [status, setStatus] = useState<Issue["review"]["status"]>(issue.review.status);
+  const [severity, setSeverity] = useState<Issue["severity"]>(issue.severity);
+  const [reviewer, setReviewer] = useState(issue.review.reviewer || "");
+  const [note, setNote] = useState(issue.review.note || "");
+  const [latitude, setLatitude] = useState(String(issue.lat));
+  const [longitude, setLongitude] = useState(String(issue.lng));
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    const lat = Number(latitude);
+    const lng = Number(longitude);
+    if (status !== "pending" && reviewer.trim().length < 2) {
+      setError("确认或排除问题时，请填写至少 2 个字符的复核人");
+      return;
+    }
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+      setError("请输入有效的纬度和经度");
+      return;
+    }
+    setSubmitting(true);
+    setError("");
+    try {
+      await onSave({ status, severity, reviewer: reviewer.trim(), note: note.trim(), latitude: lat, longitude: lng });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "复核结果保存失败");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-slate-950/35 p-4 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && !submitting && onClose()}>
+      <Card className="max-h-[92vh] w-full max-w-xl animate-in overflow-y-auto shadow-lift">
+        <div className="flex items-start justify-between border-b border-slate-100 p-6">
+          <div className="min-w-0"><p className="text-[10px] font-bold uppercase tracking-[.2em] text-pine-600">Issue review · {issue.id}</p><h2 className="mt-1 truncate text-lg font-semibold">{issue.title}</h2><p className="mt-1 text-xs text-slate-500">核实状态、风险等级和空间位置，保存后报告自动重生成。</p></div>
+          <button type="button" onClick={onClose} disabled={submitting} className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 disabled:opacity-50" aria-label="关闭"><X size={17} /></button>
+        </div>
+        <form onSubmit={submit} className="space-y-5 p-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="复核结论"><select value={status} onChange={(event) => setStatus(event.target.value as Issue["review"]["status"])} className={inputClass}><option value="pending">待复核</option><option value="confirmed">确认问题</option><option value="rejected">排除误报</option></select></Field>
+            <Field label="风险等级"><select value={severity} onChange={(event) => setSeverity(event.target.value as Issue["severity"])} className={inputClass}><option value="high">高风险</option><option value="medium">中风险</option><option value="low">待改善</option></select></Field>
+          </div>
+          <Field label="复核人"><input value={reviewer} onChange={(event) => setReviewer(event.target.value)} maxLength={80} placeholder="例如：张工" className={inputClass} /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="纬度"><input type="number" step="any" min="-90" max="90" value={latitude} onChange={(event) => setLatitude(event.target.value)} className={inputClass} /></Field>
+            <Field label="经度"><input type="number" step="any" min="-180" max="180" value={longitude} onChange={(event) => setLongitude(event.target.value)} className={inputClass} /></Field>
+          </div>
+          <Field label="复核备注"><textarea value={note} onChange={(event) => setNote(event.target.value)} maxLength={1000} rows={4} placeholder="记录现场依据、调整原因或后续行动。" className={`${inputClass} h-auto min-h-24 py-3 leading-5`} /></Field>
+          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose} disabled={submitting}>取消</Button><Button type="submit" disabled={submitting}>{submitting ? <LoaderCircle size={15} className="animate-spin" /> : <Save size={14} />} 保存复核</Button></div>
+        </form>
+      </Card>
+    </div>
+  );
+}
+
+const inputClass = "h-11 w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3.5 text-sm outline-none transition focus:border-pine-400 focus:bg-white focus:ring-4 focus:ring-pine-100";
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return <label className="block"><span className="mb-2 block text-xs font-semibold text-slate-700">{label}</span>{children}</label>;
 }
 
 function ReviewBadge({ status }: { status: Issue["review"]["status"] }) {

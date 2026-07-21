@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   MessageSquareText,
   Plus,
-  Settings,
   Sparkles,
 } from "lucide-react";
 import { Brand } from "./Brand";
@@ -91,10 +90,6 @@ export function Sidebar({
         <div className="flex items-center gap-2 text-xs font-semibold text-pine-800"><Sparkles size={14} /> 专业边界</div>
         <p className="mt-2 text-[10px] leading-4 text-pine-700/80">AI 用于前期研判，工程实施前仍需专项鉴定与现场复核。</p>
       </div>
-      <button className="mt-3 flex items-center gap-3 rounded-xl px-3 py-2 text-xs font-medium text-slate-500 hover:bg-slate-100">
-        <Settings size={15} /> 系统设置
-      </button>
     </aside>
   );
 }
-

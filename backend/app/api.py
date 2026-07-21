@@ -66,7 +66,7 @@ def health() -> dict[str, Any]:
 @router.get("/capabilities")
 def capabilities() -> dict[str, Any]:
     return {
-        "version": "1.1.0",
+        "version": "1.2.0",
         "analysis_mode": "openai" if live_ai_enabled() else "rules",
         "supported_inputs": [
             {"kind": "image", "extensions": ["jpg", "jpeg", "png", "webp"]},
@@ -95,6 +95,10 @@ def list_projects() -> dict[str, Any]:
 
 @router.post("/projects", status_code=201)
 def create_project(payload: ProjectCreate) -> dict[str, Any]:
+    name = payload.name.strip()
+    location = payload.location.strip()
+    if len(name) < 2 or len(location) < 2:
+        raise HTTPException(422, "项目名称和位置至少需要 2 个有效字符")
     now = utc_now()
     with connection() as conn:
         cursor = conn.execute(
@@ -104,7 +108,7 @@ def create_project(payload: ProjectCreate) -> dict[str, Any]:
                  current_stage, is_demo, created_at)
             VALUES (?, ?, ?, ?, 'draft', 0, '等待上传资料', 0, ?)
             """,
-            (payload.name.strip(), payload.location.strip(), payload.latitude, payload.longitude, now),
+            (name, location, payload.latitude, payload.longitude, now),
         )
         project_id = int(cursor.lastrowid)
     return get_project(project_id)
@@ -113,10 +117,14 @@ def create_project(payload: ProjectCreate) -> dict[str, Any]:
 @router.patch("/projects/{project_id}")
 def update_project(project_id: int, payload: ProjectUpdate) -> dict[str, Any]:
     project = _require_mutable_project(project_id)
+    if project["status"] in {"queued", "analyzing"}:
+        raise HTTPException(409, "分析运行期间不能修改项目信息")
     values = payload.model_dump(exclude_none=True)
     if not values:
         return get_project(project_id)
     values = {key: value.strip() if isinstance(value, str) else value for key, value in values.items()}
+    if any(key in values and len(values[key]) < 2 for key in ("name", "location")):
+        raise HTTPException(422, "项目名称和位置至少需要 2 个有效字符")
     assignments = ", ".join(f"{key} = ?" for key in values)
     with connection() as conn:
         conn.execute(
@@ -357,6 +365,9 @@ def review_issue(project_id: int, issue_id: str, payload: IssueReviewUpdate) -> 
     if project["status"] != "completed":
         raise HTTPException(409, "项目诊断完成后才能复核问题")
     _require_issue(project_id, issue_id)
+    reviewer = payload.reviewer.strip()
+    if payload.status != "pending" and len(reviewer) < 2:
+        raise HTTPException(422, "确认或排除问题时必须填写复核人")
     now = utc_now()
     with connection() as conn:
         conn.execute(
@@ -379,7 +390,7 @@ def review_issue(project_id: int, issue_id: str, payload: IssueReviewUpdate) -> 
                 issue_id,
                 payload.status,
                 payload.note.strip(),
-                payload.reviewer.strip(),
+                reviewer,
                 payload.latitude,
                 payload.longitude,
                 payload.severity,
@@ -434,6 +445,8 @@ def delete_project(project_id: int) -> Response:
     project = _require_project(project_id)
     if project["is_demo"]:
         raise HTTPException(400, "内置示例项目不可删除")
+    if project["status"] in {"queued", "analyzing"}:
+        raise HTTPException(409, "分析运行期间不能删除项目")
     project_dir = UPLOAD_DIR / str(project_id)
     with connection() as conn:
         report = conn.execute("SELECT pdf_path FROM generated_reports WHERE project_id = ?", (project_id,)).fetchone()

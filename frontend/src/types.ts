@@ -55,6 +55,15 @@ export interface Issue {
   };
 }
 
+export interface IssueReviewPayload {
+  status: Issue["review"]["status"];
+  note: string;
+  reviewer: string;
+  latitude: number;
+  longitude: number;
+  severity: Issue["severity"];
+}
+
 export interface AnalysisJob {
   id: number;
   project_id: number;

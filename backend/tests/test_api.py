@@ -4,6 +4,7 @@ import unittest
 
 from fastapi.testclient import TestClient
 
+from app.db import connection
 from main import app
 
 
@@ -24,10 +25,23 @@ class UrbanTwinApiTest(unittest.TestCase):
         self.project_id = response.json()["project"]["id"]
 
     def tearDown(self) -> None:
-        self.client.delete(f"/api/projects/{self.project_id}")
+        if self.project_id is not None:
+            self.client.delete(f"/api/projects/{self.project_id}")
         self.client_context.__exit__(None, None, None)
 
     def test_analysis_review_and_export_workflow(self) -> None:
+        updated = self.client.patch(
+            f"/api/projects/{self.project_id}",
+            json={
+                "name": "Updated integration project",
+                "location": "Nanjing updated block",
+                "latitude": 32.051,
+                "longitude": 118.801,
+            },
+        )
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()["project"]["name"], "Updated integration project")
+
         interview = "停车困难，消防通道需要整治。\n老人希望增加座椅和无障碍坡道。"
         uploaded = self.client.post(
             f"/api/projects/{self.project_id}/uploads",
@@ -44,22 +58,108 @@ class UrbanTwinApiTest(unittest.TestCase):
         self.assertEqual(detail["ai_mode"], "rules")
         self.assertTrue(detail["analysis"]["summary"]["is_preliminary"])
         issue_id = detail["analysis"]["issues"][0]["id"]
+        issue_title = detail["analysis"]["issues"][0]["title"]
 
         reviewed = self.client.patch(
             f"/api/projects/{self.project_id}/issues/{issue_id}",
-            json={"status": "confirmed", "reviewer": "unittest"},
+            json={
+                "status": "confirmed",
+                "reviewer": "unittest",
+                "note": "现场复核确认，坐标已校准",
+                "latitude": 32.052,
+                "longitude": 118.802,
+                "severity": "low",
+            },
         )
         self.assertEqual(reviewed.status_code, 200)
         self.assertEqual(reviewed.json()["review_summary"]["confirmed"], 1)
-        self.assertEqual(
-            self.client.get(f"/api/projects/{self.project_id}/export.json")
-            .json()["analysis"]["issues"][0]["review"]["status"],
-            "confirmed",
-        )
+        exported_issue = self.client.get(f"/api/projects/{self.project_id}/export.json").json()["analysis"]["issues"][0]
+        self.assertEqual(exported_issue["review"]["status"], "confirmed")
+        self.assertEqual(exported_issue["review"]["note"], "现场复核确认，坐标已校准")
+        self.assertEqual(exported_issue["severity"], "low")
+        self.assertEqual(exported_issue["lat"], 32.052)
+        self.assertEqual(exported_issue["lng"], 118.802)
         self.assertEqual(
             self.client.get(f"/api/projects/{self.project_id}/report.pdf").status_code,
             200,
         )
+
+        renamed = self.client.patch(
+            f"/api/projects/{self.project_id}",
+            json={"name": "Reviewed renewal project"},
+        )
+        self.assertEqual(renamed.status_code, 200)
+        regenerated = self.client.get(f"/api/projects/{self.project_id}/report.md")
+        self.assertIn("Reviewed renewal project", regenerated.text)
+
+        rejected = self.client.patch(
+            f"/api/projects/{self.project_id}/issues/{issue_id}",
+            json={
+                "status": "rejected",
+                "reviewer": "unittest",
+                "note": "二次踏勘后确认属于误报",
+                "latitude": 32.052,
+                "longitude": 118.802,
+                "severity": "low",
+            },
+        )
+        self.assertEqual(rejected.status_code, 200)
+        markdown = self.client.get(f"/api/projects/{self.project_id}/report.md")
+        self.assertEqual(markdown.status_code, 200)
+        self.assertNotIn(issue_title, markdown.text)
+
+    def test_project_validation_and_safe_delete(self) -> None:
+        invalid = self.client.patch(
+            f"/api/projects/{self.project_id}",
+            json={"name": "  "},
+        )
+        self.assertEqual(invalid.status_code, 422)
+
+        with connection() as conn:
+            conn.execute(
+                "UPDATE projects SET status = 'analyzing' WHERE id = ?",
+                (self.project_id,),
+            )
+        self.assertEqual(
+            self.client.patch(
+                f"/api/projects/{self.project_id}",
+                json={"name": "Unsafe concurrent rename"},
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.delete(f"/api/projects/{self.project_id}").status_code,
+            409,
+        )
+        with connection() as conn:
+            conn.execute(
+                "UPDATE projects SET status = 'draft' WHERE id = ?",
+                (self.project_id,),
+            )
+
+        uploaded = self.client.post(
+            f"/api/projects/{self.project_id}/uploads",
+            files={"files": ("evidence.txt", b"parking evidence", "text/plain")},
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        deleted = self.client.delete(f"/api/projects/{self.project_id}")
+        self.assertEqual(deleted.status_code, 204)
+        self.assertEqual(self.client.get(f"/api/projects/{self.project_id}").status_code, 404)
+        self.project_id = None
+
+    def test_review_requires_reviewer_for_a_decision(self) -> None:
+        uploaded = self.client.post(
+            f"/api/projects/{self.project_id}/uploads",
+            files={"files": ("interview.txt", "停车困难".encode("utf-8"), "text/plain")},
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        self.assertEqual(self.client.post(f"/api/projects/{self.project_id}/analyze").status_code, 202)
+        issue_id = self.client.get(f"/api/projects/{self.project_id}").json()["analysis"]["issues"][0]["id"]
+        response = self.client.patch(
+            f"/api/projects/{self.project_id}/issues/{issue_id}",
+            json={"status": "confirmed", "reviewer": ""},
+        )
+        self.assertEqual(response.status_code, 422)
 
     def test_unsupported_file_is_rejected_without_partial_write(self) -> None:
         response = self.client.post(
@@ -74,4 +174,3 @@ class UrbanTwinApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
-

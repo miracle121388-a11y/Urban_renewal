@@ -1,4 +1,4 @@
-import type { AnalysisJob, Issue, Project, ProjectDetail } from "../types";
+import type { AnalysisJob, Issue, IssueReviewPayload, Project, ProjectDetail } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
 
@@ -34,6 +34,7 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     }),
+  deleteProject: (id: number) => request<void>(`/api/projects/${id}`, { method: "DELETE" }),
   uploadFiles: (id: number, files: File[]) => {
     const form = new FormData();
     files.forEach((file) => form.append("files", file));
@@ -44,7 +45,7 @@ export const api = {
   analyze: (id: number) => request<{ message: string; job: AnalysisJob }>(`/api/projects/${id}/analyze`, { method: "POST" }),
   getJob: (id: number) => request<AnalysisJob>(`/api/jobs/${id}`),
   listJobs: (projectId: number) => request<{ items: AnalysisJob[] }>(`/api/projects/${projectId}/jobs`),
-  reviewIssue: (projectId: number, issueId: string, payload: { status: "pending" | "confirmed" | "rejected"; note?: string; reviewer?: string; latitude?: number; longitude?: number; severity?: Issue["severity"] }) =>
+  reviewIssue: (projectId: number, issueId: string, payload: IssueReviewPayload) =>
     request<{ items: Issue[] }>(`/api/projects/${projectId}/issues/${encodeURIComponent(issueId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
