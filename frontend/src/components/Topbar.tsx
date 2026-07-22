@@ -14,7 +14,13 @@ const statusLabel: Record<string, { label: string; tone: "slate" | "green" | "am
 
 export function Topbar({ project, aiMode, onDemo, onCreate, onManage }: { project?: Project; aiMode: string; onDemo: () => void; onCreate: () => void; onManage: () => void }) {
   const status = statusLabel[project?.status || "draft"];
-  const mode = aiMode === "openai" ? { label: "实时 AI", tone: "green" as const, dot: "bg-emerald-500" } : aiMode === "demo" ? { label: "示例模式", tone: "slate" as const, dot: "bg-slate-400" } : { label: "规则预评估", tone: "amber" as const, dot: "bg-amber-500" };
+  const mode = aiMode === "deepseek"
+    ? { label: "DeepSeek 专家研判", tone: "green" as const, dot: "bg-emerald-500" }
+    : aiMode === "demo"
+      ? { label: "示例模式", tone: "slate" as const, dot: "bg-slate-400" }
+      : aiMode === "rules-fallback"
+        ? { label: "AI 回退模式", tone: "amber" as const, dot: "bg-amber-500" }
+        : { label: "规则预评估", tone: "amber" as const, dot: "bg-amber-500" };
   return (
     <header className="sticky top-0 z-20 flex h-[70px] items-center justify-between border-b border-slate-200/80 bg-canvas/85 px-4 backdrop-blur-xl sm:px-7 lg:px-9">
       <div className="flex min-w-0 items-center gap-3">

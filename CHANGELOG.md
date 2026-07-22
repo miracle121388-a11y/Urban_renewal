@@ -2,7 +2,17 @@
 
 本文件记录 UrbanTwin 的重要变化。版本说明采用 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的组织方式，并遵循[语义化版本](https://semver.org/lang/zh-CN/)原则。
 
-## Unreleased
+## 2.0.0 - 2026-07-22
+
+### Added
+
+- 街区数字孪生、建筑档案、城市更新知识库与预算方案推演。
+- DeepSeek 专家研判模式及证据边界、知识引用和安全回退测试。
+
+### Changed
+
+- 外部模型配置统一为 `DEEPSEEK_API_KEY`、`DEEPSEEK_BASE_URL` 与 `DEEPSEEK_MODEL`。
+- 图片作为可追溯证据归档；DeepSeek 仅处理可提取文本、规则线索和知识库摘要。
 
 ## 1.2.0 - 2026-07-20
 
@@ -25,7 +35,7 @@
 ### Added
 
 - 城市更新项目、议题、分析任务、评审与报告的一体化工作台。
-- `demo`、`rules`、`openai` 与 `rules-fallback` 分析模式。
+- `demo`、`rules`、外部模型与 `rules-fallback` 分析模式。
 - 可查询的任务状态、结构化问题清单和报告导出接口。
 - Docker Compose 本地部署方式。
 

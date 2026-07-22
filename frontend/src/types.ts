@@ -70,7 +70,7 @@ export interface AnalysisJob {
   status: "queued" | "running" | "completed" | "failed";
   progress: number;
   current_stage: string;
-  ai_mode: "demo" | "rules" | "rules-fallback" | "openai";
+  ai_mode: "demo" | "rules" | "rules-fallback" | "deepseek";
   error: string | null;
   created_at: string;
   started_at: string | null;
@@ -138,6 +138,12 @@ export interface Analysis {
   strategies?: Strategy[];
   priorities?: Priority[];
   pipeline?: PipelineStage[];
+  expert?: {
+    provider: "deepseek";
+    model: string;
+    notes: string[];
+    evidence_boundary: string;
+  };
 }
 
 export interface ProjectDetail {

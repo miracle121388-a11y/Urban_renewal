@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -193,6 +196,40 @@ class UrbanTwinApiTest(unittest.TestCase):
         self.assertEqual(simulation.status_code, 200)
         self.assertEqual(len(simulation.json()["items"]), 3)
         self.assertTrue(simulation.json()["items"][0]["feasible"])
+
+    def test_deepseek_expert_enriches_text_evidence_without_image_claims(self) -> None:
+        interview = "居民反映停车占用消防通道，希望增加无障碍坡道和夜间照明。"
+        uploaded = self.client.post(
+            f"/api/projects/{self.project_id}/uploads",
+            files={"files": ("interview.txt", interview.encode("utf-8"), "text/plain")},
+        )
+        self.assertEqual(uploaded.status_code, 201)
+        fake_payload = {
+            "headline": "消防通行与无障碍连续性应优先改善",
+            "narrative": "文本证据显示安全通行与适老需求叠加，建议先复核现场条件，再分期实施。",
+            "issue_advice": [
+                {
+                    "issue_id": "RULE-001",
+                    "impact_scope": "街区主要通行路径",
+                    "priority": "high",
+                    "recommendation": "现场复核消防净宽，并同步梳理无障碍路径。",
+                    "citation_titles": ["建筑防火通用规范"],
+                }
+            ],
+            "expert_notes": ["图片未参与内容识别"],
+        }
+        fake_response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=json.dumps(fake_payload, ensure_ascii=False)))]
+        )
+        with patch("app.agent.live_ai_enabled", return_value=True), patch("openai.OpenAI") as client_class:
+            client_class.return_value.chat.completions.create.return_value = fake_response
+            started = self.client.post(f"/api/projects/{self.project_id}/analyze")
+        self.assertEqual(started.status_code, 202)
+        detail = self.client.get(f"/api/projects/{self.project_id}").json()
+        self.assertEqual(detail["ai_mode"], "deepseek")
+        self.assertEqual(detail["analysis"]["expert"]["provider"], "deepseek")
+        self.assertIn("未执行图片内容识别", detail["analysis"]["expert"]["evidence_boundary"])
+        self.assertEqual(detail["analysis"]["summary"]["headline"], fake_payload["headline"])
 
 
 if __name__ == "__main__":

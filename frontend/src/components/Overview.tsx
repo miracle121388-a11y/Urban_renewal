@@ -31,6 +31,7 @@ export function Overview({ project, files, analysis, onView }: { project: Projec
   const issues = analysis.issues!;
   const pipeline = analysis.pipeline!;
   const date = formatDate(project.analyzed_at || project.created_at);
+  const resultLabel = summary.ai_mode === "deepseek" ? "DeepSeek 专家研判完成" : summary.ai_mode === "demo" ? "完整示例已载入" : summary.ai_mode === "rules-fallback" ? "AI 调用失败 · 已安全回退" : "规则预评估完成";
 
   return (
     <div className="animate-in space-y-7">
@@ -38,7 +39,7 @@ export function Overview({ project, files, analysis, onView }: { project: Projec
         <div className="absolute -right-24 -top-28 h-72 w-72 rounded-full border border-white/[.06]" /><div className="absolute -right-10 -top-12 h-44 w-44 rounded-full border border-pine-400/10" />
         <div className="relative grid items-center gap-7 lg:grid-cols-[1fr_190px]">
           <div>
-            <div className="flex flex-wrap items-center gap-2"><Badge tone={summary.is_preliminary ? "amber" : "green"}><Sparkles size={11} className="mr-1" /> {summary.is_preliminary ? "规则预评估完成" : "AI 综合研判完成"}</Badge><span className="text-[10px] text-white/40">{date} · {summary.evidence_count} 项有效证据</span></div>
+            <div className="flex flex-wrap items-center gap-2"><Badge tone={summary.ai_mode === "deepseek" || summary.ai_mode === "demo" ? "green" : "amber"}><Sparkles size={11} className="mr-1" /> {resultLabel}</Badge><span className="text-[10px] text-white/40">{date} · {summary.evidence_count} 项有效证据</span></div>
             <h2 className="mt-5 max-w-3xl text-2xl font-semibold leading-9 tracking-tight sm:text-[28px]">{summary.headline}</h2>
             <p className="mt-3 max-w-3xl text-xs leading-6 text-white/55">{summary.narrative}</p>
             <div className="mt-6 flex flex-wrap gap-3"><Button className="bg-white text-ink hover:bg-pine-50" onClick={() => onView("strategies")}>查看推荐方案 <ArrowRight size={14} /></Button><Button className="border-white/15 bg-white/5 text-white hover:bg-white/10" variant="secondary" onClick={() => onView("report")}>打开诊断报告</Button></div>
@@ -62,7 +63,7 @@ export function Overview({ project, files, analysis, onView }: { project: Projec
 
       <div className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]">
         <Card className="p-5">
-          <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">现场视觉证据</p><p className="mt-1 text-[10px] text-slate-400">多模态模型已完成建筑与空间特征标注</p></div><button onClick={() => onView("evidence")} className="text-[10px] font-semibold text-pine-700 hover:text-pine-900">查看证据库 →</button></div>
+          <div className="mb-4 flex items-center justify-between"><div><p className="text-sm font-semibold">现场影像证据</p><p className="mt-1 text-[10px] text-slate-400">影像已归档并关联项目；内容识别需人工或独立视觉服务复核</p></div><button onClick={() => onView("evidence")} className="text-[10px] font-semibold text-pine-700 hover:text-pine-900">查看证据库 →</button></div>
           <EvidenceGallery files={files} compact />
         </Card>
         <Card className="p-5">

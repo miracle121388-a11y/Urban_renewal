@@ -32,12 +32,15 @@ def build_markdown_report(project: dict[str, Any], analysis: dict[str, Any]) -> 
     needs = analysis["needs"]
     strategies = analysis["strategies"]
     priorities = analysis["priorities"]
+    expert = analysis.get("expert") or {}
+    mode_label = "DeepSeek 专家研判" if summary.get("ai_mode") == "deepseek" else "规则预评估"
 
     lines = [
         f"# {project['name']}城市更新诊断报告",
         "",
         f"> 项目位置：{project['location']}  ",
         f"> 综合评分：{summary['overall_score']}/100（{summary['level']}）  ",
+        f"> 分析模式：{mode_label}  ",
         f"> 诊断时间：{_display_time(project.get('analyzed_at') or project.get('created_at', ''))}",
         "",
         "## 一、执行摘要",
@@ -52,6 +55,10 @@ def build_markdown_report(project: dict[str, Any], analysis: dict[str, Any]) -> 
         "| --- | ---: | --- |",
     ]
     lines.extend(f"| {item['name']} | {item['score']} | {item['change']} |" for item in metrics)
+    if expert:
+        lines.extend(["", f"> 研判边界：{expert.get('evidence_boundary', '结论需经现场复核。')}"])
+        for note in expert.get("notes", []):
+            lines.append(f"> - {note}")
     lines.extend(["", "## 三、主要问题", ""])
     for index, issue in enumerate(issues, 1):
         severity = {"high": "高", "medium": "中", "low": "低"}.get(issue["severity"], issue["severity"])
@@ -63,6 +70,7 @@ def build_markdown_report(project: dict[str, Any], analysis: dict[str, Any]) -> 
                 "",
                 f"- 证据：{issue['evidence']}",
                 f"- 建议：{issue['recommendation']}",
+                *( [f"- 引用依据：{'；'.join(issue['citations'])}"] if issue.get("citations") else [] ),
                 "",
             ]
         )
@@ -136,9 +144,9 @@ def create_pdf_report(project: dict[str, Any], analysis: dict[str, Any], project
         Spacer(1, 22 * mm),
         Paragraph("URBANTWIN / 城市更新智能诊断", subtitle),
         Paragraph(escape(project["name"]) + "<br/>城市更新诊断报告", title),
-        Paragraph(f"项目位置：{escape(project['location'])}<br/>综合评分：{analysis['summary']['overall_score']} / 100<br/>生成时间：{escape(_display_time(project.get('analyzed_at') or project.get('created_at', '')))}", subtitle),
+        Paragraph(f"项目位置：{escape(project['location'])}<br/>综合评分：{analysis['summary']['overall_score']} / 100<br/>分析模式：{'DeepSeek 专家研判' if analysis['summary'].get('ai_mode') == 'deepseek' else '规则预评估'}<br/>生成时间：{escape(_display_time(project.get('analyzed_at') or project.get('created_at', '')))}", subtitle),
         Spacer(1, 25 * mm),
-        Paragraph("本报告基于现场影像、居民访谈及项目资料进行多源交叉研判。", callout),
+        Paragraph("本报告结合可提取文本、规则线索与规范知识生成；现场影像仅作证据归档，内容须另行复核。", callout),
         PageBreak(),
         Paragraph("一、执行摘要", h1),
         Paragraph(escape(analysis["summary"]["headline"]), callout),
@@ -155,7 +163,7 @@ def create_pdf_report(project: dict[str, Any], analysis: dict[str, Any], project
         story.append(KeepTogether([
             Paragraph(f"{idx}. {escape(issue['title'])} · {priority}优先级", h2),
             Paragraph(escape(issue["description"]), body),
-            Paragraph(f"证据：{escape(issue['evidence'])}<br/>行动建议：{escape(issue['recommendation'])}", body),
+            Paragraph(f"证据：{escape(issue['evidence'])}<br/>行动建议：{escape(issue['recommendation'])}" + (f"<br/>引用依据：{escape('；'.join(issue['citations']))}" if issue.get("citations") else ""), body),
         ]))
     story.append(Paragraph("四、居民需求分析", h1))
     story.append(Paragraph(f"样本覆盖 {analysis['needs']['sample_size']} 人次，深度访谈 {analysis['needs']['interview_count']} 人。", body))

@@ -104,7 +104,7 @@ def demo_analysis(project_id: int | None = None) -> dict[str, Any]:
         ],
         "pipeline": [
             {"key": "input", "name": "资料校验", "status": "completed", "detail": "3类资料 · 19项有效证据"},
-            {"key": "vision", "name": "视觉诊断", "status": "completed", "detail": "识别5类空间问题"},
+            {"key": "vision", "name": "演示问题映射", "status": "completed", "detail": "载入5类预设空间问题"},
             {"key": "needs", "name": "需求洞察", "status": "completed", "detail": "提取4项核心诉求"},
             {"key": "planning", "name": "策略生成", "status": "completed", "detail": "形成3套更新策略"},
             {"key": "evaluation", "name": "多维评价", "status": "completed", "detail": "完成5维综合比选"},

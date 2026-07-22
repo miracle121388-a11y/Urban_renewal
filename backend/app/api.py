@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from pydantic import BaseModel, Field
 
 from .agent import run_analysis
-from .config import MAX_UPLOAD_MB, STATIC_DIR, UPLOAD_DIR, live_ai_enabled
+from .config import AI_PROVIDER, DEEPSEEK_MODEL, MAX_UPLOAD_MB, STATIC_DIR, UPLOAD_DIR, active_ai_mode
 from .db import connection, row_to_dict, utc_now
 from .reporting import build_markdown_report, create_pdf_report
 
@@ -62,7 +62,10 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "service": "UrbanTwin API",
-        "ai_mode": "openai" if live_ai_enabled() else "rules",
+        "ai_mode": active_ai_mode(),
+        "configured_provider": AI_PROVIDER,
+        "configured_model": DEEPSEEK_MODEL if AI_PROVIDER == "deepseek" else None,
+        "vision_analysis": False,
         "database": "ok",
         "max_upload_mb": MAX_UPLOAD_MB,
     }
@@ -71,16 +74,18 @@ def health() -> dict[str, Any]:
 @router.get("/capabilities")
 def capabilities() -> dict[str, Any]:
     return {
-        "version": "1.2.0",
-        "analysis_mode": "openai" if live_ai_enabled() else "rules",
+        "version": "2.0.0",
+        "analysis_mode": active_ai_mode(),
+        "provider": AI_PROVIDER,
+        "model": DEEPSEEK_MODEL if AI_PROVIDER == "deepseek" else None,
         "supported_inputs": [
-            {"kind": "image", "extensions": ["jpg", "jpeg", "png", "webp"]},
+            {"kind": "image", "extensions": ["jpg", "jpeg", "png", "webp"], "note": "作为证据归档；DeepSeek 不执行图片内容识别"},
             {"kind": "text", "extensions": ["txt", "md"]},
             {"kind": "pdf", "extensions": ["pdf"], "note": "支持可提取文字的 PDF，扫描件需外接 OCR"},
         ],
         "workflows": ["analysis_jobs", "issue_review", "digital_twin", "knowledge_retrieval", "scenario_simulation", "pdf_report", "markdown_report", "json_export"],
-        "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_files_per_request": 20, "vision_images_per_run": 4},
-        "disclaimer": "AI 结果用于前期研判，必须经过专业人员复核。",
+        "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_files_per_request": 20, "deepseek_text_chars_per_run": 60000, "vision_images_per_run": 0},
+        "disclaimer": "DeepSeek 仅基于可提取文本、规则线索和知识库摘要研判；结果用于前期分析，必须经过专业人员复核。",
     }
 
 
@@ -202,7 +207,7 @@ def get_project(project_id: int) -> dict[str, Any]:
         "files": files,
         "analysis": analysis,
         "report_available": bool(report),
-        "ai_mode": analysis.get("summary", {}).get("ai_mode", "openai" if live_ai_enabled() else "rules"),
+        "ai_mode": analysis.get("summary", {}).get("ai_mode", active_ai_mode()),
         "latest_job": dict(latest_job) if latest_job else None,
     }
 
@@ -340,7 +345,7 @@ def analyze_project(project_id: int, background_tasks: BackgroundTasks) -> dict[
         file_count = conn.execute("SELECT COUNT(*) AS count FROM upload_files WHERE project_id = ?", (project_id,)).fetchone()["count"]
         if file_count == 0:
             raise HTTPException(400, "请先上传至少一份现场资料")
-        mode = "openai" if live_ai_enabled() else "rules"
+        mode = active_ai_mode()
         now = utc_now()
         cursor = conn.execute(
             """

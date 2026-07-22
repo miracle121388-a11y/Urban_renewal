@@ -26,12 +26,12 @@ export function ReportPage({ project, analysis, available }: { project: Project;
             <div className="absolute -right-40 -top-44 h-96 w-96 rounded-full border border-white/10" /><div className="absolute -right-24 -top-28 h-64 w-64 rounded-full border border-pine-400/20" />
             <div><p className="text-[10px] font-bold uppercase tracking-[.26em] text-pine-300">URBANTWIN / URBAN RENEWAL</p><div className="mt-5 h-px w-12 bg-pine-400" /></div>
             <div className="relative">
-              <p className="mb-4 text-sm text-white/55">AI 多模态辅助研判成果</p>
+              <p className="mb-4 text-sm text-white/55">DeepSeek 专家研判与证据辅助成果</p>
               <h1 className="max-w-xl text-3xl font-semibold leading-[1.35] tracking-tight sm:text-4xl">{project.name}<br />城市更新诊断报告</h1>
               <div className="mt-8 grid max-w-lg grid-cols-2 gap-x-8 gap-y-3 border-t border-white/10 pt-6 text-[10px] text-white/55">
                 <p>项目位置<br/><span className="mt-1 block text-xs text-white/90">{project.location}</span></p>
                 <p>综合评分<br/><span className="mt-1 block text-xs text-white/90">{summary.overall_score} / 100 · {summary.level}</span></p>
-                <p>诊断模型<br/><span className="mt-1 block text-xs text-white/90">UrbanTwin Agent v1.2</span></p>
+                <p>诊断模型<br/><span className="mt-1 block text-xs text-white/90">UrbanTwin Agent v2.0 · {summary.ai_mode === "deepseek" ? "DeepSeek" : "规则模式"}</span></p>
                 <p>报告日期<br/><span className="mt-1 block text-xs text-white/90">{formatDate(project.analyzed_at || project.created_at)}</span></p>
               </div>
             </div>

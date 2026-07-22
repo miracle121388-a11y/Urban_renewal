@@ -1,13 +1,18 @@
 from __future__ import annotations
 
-import base64
 import json
-import mimetypes
 import time
 from pathlib import Path
 from typing import Any
 
-from .config import OPENAI_API_KEY, OPENAI_MODEL, STATIC_DIR, live_ai_enabled
+from .config import (
+    DEEPSEEK_API_KEY,
+    DEEPSEEK_BASE_URL,
+    DEEPSEEK_MODEL,
+    DEEPSEEK_REASONING_EFFORT,
+    STATIC_DIR,
+    live_ai_enabled,
+)
 from .db import connection, utc_now
 from .demo_data import demo_analysis
 from .reporting import build_markdown_report, create_pdf_report
@@ -15,7 +20,7 @@ from .reporting import build_markdown_report, create_pdf_report
 
 STAGES = [
     ("input", "资料校验", 10),
-    ("vision", "视觉诊断", 32),
+    ("vision", "影像证据归档", 32),
     ("needs", "需求洞察", 50),
     ("planning", "策略生成", 70),
     ("evaluation", "多维评价", 85),
@@ -34,10 +39,10 @@ def run_analysis(project_id: int, job_id: int) -> None:
         for stage_key, stage_name, progress in STAGES:
             _set_progress(project_id, job_id, status="running", progress=progress, current_stage=stage_name)
             _save_partial_pipeline(project_id, analysis["pipeline"], stage_key)
-            if stage_key == "vision" and live_ai_enabled() and not project_row["is_demo"]:
-                analysis = _apply_live_vision(project_id, analysis)
-            elif stage_key == "needs":
+            if stage_key == "needs":
                 analysis = _apply_local_interview_signals(project_id, analysis)
+            elif stage_key == "planning" and live_ai_enabled() and not project_row["is_demo"]:
+                analysis = _apply_deepseek_expert(project_id, analysis)
             time.sleep(0.18)
 
         now = utc_now()
@@ -228,7 +233,7 @@ def _rules_analysis(project_id: int) -> dict[str, Any]:
                 "lng": base_lng,
                 "description": f"已归档 {image_count} 张现场图片，但规则模式不会推断图片中的物理问题。",
                 "evidence": f"现场图片 {image_count} 张 · 可提取文本 0 条",
-                "recommendation": "配置多模态模型后重新分析，或由规划师在问题复核接口中人工录入结论。",
+                "recommendation": "接入独立视觉识别服务，或由规划师通过问题复核功能录入现场结论。",
             }
         )
 
@@ -266,7 +271,7 @@ def _rules_analysis(project_id: int) -> dict[str, Any]:
     analysis["summary"] = {
         "overall_score": 60,
         "level": "待现场复核",
-        "headline": "资料预检已完成；视觉诊断需配置多模态模型或由专业人员复核",
+        "headline": "资料预检已完成；图片内容需由独立视觉服务或专业人员复核",
         "narrative": "当前结果只依据文件元数据与可提取文本生成，不对图片中未被模型识别的建筑和空间问题作推断。",
         "confidence": 0.55 if text else 0.35,
         "evidence_count": len(file_rows),
@@ -299,70 +304,85 @@ def _apply_local_interview_signals(project_id: int, analysis: dict[str, Any]) ->
     return analysis
 
 
-def _apply_live_vision(project_id: int, analysis: dict[str, Any]) -> dict[str, Any]:
+def _apply_deepseek_expert(project_id: int, analysis: dict[str, Any]) -> dict[str, Any]:
+    """Use DeepSeek for evidence-grounded expert reasoning, never image inference."""
     try:
         from openai import OpenAI
 
-        images = _image_payloads(project_id)[:4]
-        if not images:
+        text = _read_text_uploads(project_id).strip()
+        if not text:
+            analysis["summary"]["fallback_reason"] = "DeepSeek 为文本模型；当前项目没有可提取文本，已保留规则预评估。"
             return analysis
-        content: list[dict[str, Any]] = [{
-            "type": "text",
-            "text": (
-                "你是资深城市更新规划师。分析这些街区现场照片，只输出 JSON。"
-                "字段：headline(一句核心判断)、narrative(80字内)、building_score、space_score、"
-                "mobility_score、ecology_score、issues。issues为最多5项，每项含title、category、"
-                "severity(high/medium/low)、score(0-100)、description、evidence、recommendation。"
-                "不得推断照片无法支持的结构安全结论。"
-            ),
-        }]
-        content.extend({"type": "image_url", "image_url": {"url": payload}} for payload in images)
-        client = OpenAI(api_key=OPENAI_API_KEY)
+        with connection() as conn:
+            project = conn.execute("SELECT name, location FROM projects WHERE id = ?", (project_id,)).fetchone()
+            file_rows = conn.execute(
+                "SELECT file_name, file_type FROM upload_files WHERE project_id = ? ORDER BY id", (project_id,)
+            ).fetchall()
+            regulation_rows = conn.execute(
+                "SELECT title, content, source FROM regulations ORDER BY id LIMIT 10"
+            ).fetchall()
+        evidence = {
+            "project": dict(project) if project else {"name": "城市更新项目", "location": "待确认"},
+            "files": [dict(row) for row in file_rows],
+            "extractable_text": text[:60000],
+            "rule_findings": analysis.get("issues", []),
+            "resident_needs": analysis.get("needs", {}),
+            "regulations": [dict(row) for row in regulation_rows],
+        }
+        prompt = (
+            "你是一名城市更新规划专家。仅依据下方证据进行研判，不得声称看过图片，不得推断结构安全结论。"
+            "规则发现只是待复核线索；规范摘要用于初筛，正式成果需核对现行原文。"
+            "请输出 JSON，结构为：headline（一句话）、narrative（120字内）、"
+            "issue_advice（数组，每项含 issue_id、impact_scope、priority、recommendation、citation_titles），"
+            "expert_notes（3条以内字符串数组）。priority 只能是 high、medium、low。\n"
+            f"证据：{json.dumps(evidence, ensure_ascii=False)}"
+        )
+        client = OpenAI(api_key=DEEPSEEK_API_KEY, base_url=DEEPSEEK_BASE_URL)
         response = client.chat.completions.create(
-            model=OPENAI_MODEL,
+            model=DEEPSEEK_MODEL,
             messages=[
-                {"role": "system", "content": "你输出可直接解析的中文 JSON，不使用 Markdown。"},
-                {"role": "user", "content": content},
+                {"role": "system", "content": "你输出可直接解析的中文 JSON，不使用 Markdown，并严格区分证据、推断和建议。"},
+                {"role": "user", "content": prompt},
             ],
             response_format={"type": "json_object"},
-            temperature=0.2,
+            max_tokens=2500,
+            reasoning_effort=DEEPSEEK_REASONING_EFFORT,
+            extra_body={"thinking": {"type": "enabled"}},
         )
         payload = json.loads(response.choices[0].message.content or "{}")
         if payload.get("headline"):
             analysis["summary"]["headline"] = str(payload["headline"])
         if payload.get("narrative"):
             analysis["summary"]["narrative"] = str(payload["narrative"])
-        score_keys = ["building_score", "space_score", "mobility_score", "ecology_score"]
-        for metric, key in zip(analysis["metrics"][:4], score_keys):
-            if isinstance(payload.get(key), (int, float)):
-                metric["score"] = max(0, min(100, int(payload[key])))
-        if isinstance(payload.get("issues"), list) and payload["issues"]:
-            base_lat, base_lng = _project_center(project_id)
-            normalized = []
-            for index, issue in enumerate(payload["issues"][:5]):
-                normalized.append({
-                    "id": f"AI-{index + 1:03d}",
-                    "title": str(issue.get("title", "现场问题")),
-                    "category": str(issue.get("category", "现场诊断")),
-                    "severity": issue.get("severity") if issue.get("severity") in {"high", "medium", "low"} else "medium",
-                    "score": max(0, min(100, int(issue.get("score", 60)))),
-                    "lat": base_lat + (index - 2) * 0.00022,
-                    "lng": base_lng + ((index % 2) - 0.5) * 0.00036,
-                    "description": str(issue.get("description", "")),
-                    "evidence": str(issue.get("evidence", "AI影像识别")),
-                    "recommendation": str(issue.get("recommendation", "建议现场复核后纳入更新计划。")),
-                })
-            analysis["issues"] = normalized
-        scores = [metric["score"] for metric in analysis["metrics"]]
-        analysis["summary"]["overall_score"] = round(sum(scores) / len(scores))
-        analysis["summary"]["level"] = _score_level(analysis["summary"]["overall_score"])
-        analysis["summary"]["confidence"] = 0.86
-        analysis["summary"]["ai_mode"] = "openai"
-        analysis["summary"]["is_preliminary"] = False
+        advice_by_id = {
+            str(item.get("issue_id")): item
+            for item in payload.get("issue_advice", [])
+            if isinstance(item, dict) and item.get("issue_id")
+        }
+        for issue in analysis.get("issues", []):
+            advice = advice_by_id.get(str(issue.get("id")))
+            if not advice:
+                continue
+            if advice.get("recommendation"):
+                issue["recommendation"] = str(advice["recommendation"])
+            issue["impact_scope"] = str(advice.get("impact_scope", "待现场核定"))
+            issue["expert_priority"] = advice.get("priority") if advice.get("priority") in {"high", "medium", "low"} else issue.get("severity", "medium")
+            issue["citations"] = [str(value) for value in advice.get("citation_titles", [])[:4]]
+        analysis["expert"] = {
+            "provider": "deepseek",
+            "model": DEEPSEEK_MODEL,
+            "notes": [str(value) for value in payload.get("expert_notes", [])[:3]],
+            "evidence_boundary": "基于可提取文本、规则线索与知识库摘要；未执行图片内容识别。",
+        }
+        analysis["summary"]["confidence"] = max(float(analysis["summary"].get("confidence", 0.55)), 0.72)
+        analysis["summary"]["ai_mode"] = "deepseek"
+        analysis["summary"]["is_preliminary"] = True
+        analysis["pipeline"][1]["detail"] = "图片归档完成 · DeepSeek 不执行图像识别"
+        analysis["pipeline"][3]["detail"] = f"DeepSeek {DEEPSEEK_MODEL} 完成专家研判"
         return analysis
     except Exception as exc:
         analysis["summary"]["ai_mode"] = "rules-fallback"
-        analysis["summary"]["fallback_reason"] = str(exc)[:160]
+        analysis["summary"]["fallback_reason"] = f"DeepSeek 调用失败：{str(exc)[:140]}"
         return analysis
 
 
@@ -386,29 +406,3 @@ def _read_text_uploads(project_id: int) -> str:
                 # a future OCR adapter; a single unreadable PDF must not stop a run.
                 continue
     return "\n".join(chunks)
-
-
-def _image_payloads(project_id: int) -> list[str]:
-    payloads: list[str] = []
-    with connection() as conn:
-        rows = conn.execute("SELECT storage_path, file_type FROM upload_files WHERE project_id = ? AND file_type LIKE 'image/%'", (project_id,)).fetchall()
-    for row in rows:
-        path = STATIC_DIR / row["storage_path"]
-        if path.exists() and path.stat().st_size <= 15 * 1024 * 1024:
-            mime = row["file_type"] or mimetypes.guess_type(path.name)[0] or "image/jpeg"
-            payloads.append(f"data:{mime};base64,{base64.b64encode(path.read_bytes()).decode('ascii')}")
-    return payloads
-
-
-def _project_center(project_id: int) -> tuple[float, float]:
-    with connection() as conn:
-        row = conn.execute("SELECT latitude, longitude FROM projects WHERE id = ?", (project_id,)).fetchone()
-    return (float(row["latitude"]), float(row["longitude"])) if row else (32.0603, 118.7969)
-
-
-def _score_level(score: int) -> str:
-    if score >= 80:
-        return "基础良好"
-    if score >= 60:
-        return "需重点改善"
-    return "亟需系统更新"

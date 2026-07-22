@@ -39,7 +39,8 @@ UrbanTwin 将 AI 放入真实工作流，而不是替代专业判断：
 | 能力 | 说明 | 交付物 |
 | --- | --- | --- |
 | 多源资料管理 | 批量上传 JPG/PNG/WEBP、TXT、Markdown、可提取文字 PDF | 可追溯证据库 |
-| 视觉与规则诊断 | OpenAI 多模态识别；无 Key 时执行诚实的文本规则预评估 | 五维指标、问题清单 |
+| DeepSeek 专家研判 | 综合访谈、PDF 文本、规则线索与规范知识；无 Key 时安全回退 | 专业建议、问题清单与引用依据 |
+| 影像证据归档 | 管理现场图片并关联项目；图片内容由人工或独立视觉服务复核 | 可追溯现场证据 |
 | GIS 问题地图 | 高/中/低风险落点与证据详情 | 空间问题图谱 |
 | 居民需求洞察 | 高频诉求、群体差异与潜在冲突 | 需求矩阵 |
 | 更新方案比选 | 三类策略、五维评分、投资与分期行动 | 方案组合建议 |
@@ -62,6 +63,12 @@ docker compose up --build
 ```
 
 打开 <http://localhost:8080>。默认使用规则预评估，内置示例无需 API Key。
+
+如需在 Docker 中启用 DeepSeek，先按下文创建 `backend/.env`，再运行：
+
+```bash
+docker compose --env-file backend/.env up --build
+```
 
 ### 本地开发
 
@@ -91,16 +98,16 @@ Windows 用户也可以在安装 Python 依赖后双击 `start-dev.bat`。
 
 ## 🧠 分析模式
 
-UrbanTwin 明确区分演示、预评估和真实多模态分析：
+UrbanTwin 明确区分演示、本地预评估与 DeepSeek 专家研判：
 
 | 模式 | 触发条件 | 输出边界 |
 | --- | --- | --- |
 | `demo` | 内置只读示例 | 展示完整产品链路，不对应真实住区 |
 | `rules` | 自定义项目未配置模型 | 仅分析文件元数据与可提取文本；图片标记为待复核 |
-| `openai` | `AI_PROVIDER=openai` 且配置 Key | 分析最多 4 张现场图片并结合访谈文本 |
-| `rules-fallback` | 模型调用失败 | 记录失败原因并安全回落，不中断项目 |
+| `deepseek` | `AI_PROVIDER=deepseek` 且配置 Key | 结合可提取文本、规则线索和知识库摘要进行专家研判 |
+| `rules-fallback` | DeepSeek 调用失败 | 记录失败原因并安全回落，不中断项目 |
 
-启用真实多模态模型：
+启用 DeepSeek：
 
 ```bash
 cd backend
@@ -108,12 +115,17 @@ cp .env.example .env
 ```
 
 ```dotenv
-AI_PROVIDER=openai
-OPENAI_API_KEY=your-key
-OPENAI_MODEL=gpt-4o-mini
+AI_PROVIDER=deepseek
+DEEPSEEK_API_KEY=your-key
+DEEPSEEK_BASE_URL=https://api.deepseek.com
+DEEPSEEK_MODEL=deepseek-v4-pro
+DEEPSEEK_REASONING_EFFORT=high
 ```
 
-密钥只保存在后端，`.env` 已被 Git 忽略。
+也可将模型改为 `deepseek-v4-flash` 以降低延迟和成本。密钥只保存在后端，`.env` 已被 Git 忽略。
+
+> [!NOTE]
+> DeepSeek V4 API 为文本模型。本项目不会把图片发送给 DeepSeek，也不会把文本研判包装成视觉识别；图片会进入证据库，等待人工复核或后续接入独立视觉服务。
 
 ## 🏗 系统架构
 
@@ -125,9 +137,10 @@ flowchart LR
     A --> J[(SQLite 任务与项目)]
     A --> P{分析适配器}
     P --> R[规则预评估]
-    P --> V[OpenAI Vision]
+    P --> D[DeepSeek 专家研判]
+    A --> K[(城市更新知识库)]
     R --> H[人工复核]
-    V --> H
+    D --> H
     H --> G[PDF / Markdown / JSON]
     W --> M[Leaflet / OpenStreetMap]
 ```
@@ -147,6 +160,8 @@ curl -X POST http://127.0.0.1:8000/api/projects \
   -H "Content-Type: application/json" \
   -d '{"name":"示范社区","location":"江苏省南京市"}'
 ```
+
+健康检查和能力接口会同时返回 `configured_provider` / `provider` 与实际 `ai_mode`，便于区分“已选择 DeepSeek 但尚未配置密钥”和“DeepSeek 正在运行”。
 
 关键接口：
 
