@@ -171,6 +171,29 @@ class UrbanTwinApiTest(unittest.TestCase):
             self.client.get(f"/api/projects/{self.project_id}").json()["files"], []
         )
 
+    def test_demo_twin_knowledge_and_simulation(self) -> None:
+        demo = self.client.get("/api/demo").json()
+        demo_id = demo["project"]["id"]
+
+        twin = self.client.get(f"/api/projects/{demo_id}/twin")
+        self.assertEqual(twin.status_code, 200)
+        self.assertTrue(twin.json()["ready"])
+        self.assertEqual(len(twin.json()["buildings"]), 10)
+        self.assertEqual(twin.json()["stats"]["interview_count"], 100)
+
+        knowledge = self.client.get("/api/knowledge", params={"q": "无障碍"})
+        self.assertEqual(knowledge.status_code, 200)
+        self.assertGreaterEqual(len(knowledge.json()["items"]), 1)
+        self.assertEqual(knowledge.json()["stats"]["documents"], 20)
+
+        simulation = self.client.post(
+            f"/api/projects/{demo_id}/simulations",
+            json={"budget": 1800, "objective": "提升居民满意度"},
+        )
+        self.assertEqual(simulation.status_code, 200)
+        self.assertEqual(len(simulation.json()["items"]), 3)
+        self.assertTrue(simulation.json()["items"][0]["feasible"])
+
 
 if __name__ == "__main__":
     unittest.main()

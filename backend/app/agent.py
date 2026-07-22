@@ -89,6 +89,9 @@ def run_analysis(project_id: int, job_id: int) -> None:
                 """,
                 (analysis["summary"]["ai_mode"], now, job_id, project_id),
             )
+        from .twin import ensure_project_twin
+
+        ensure_project_twin(project_id, analysis)
     except Exception as exc:
         error = str(exc)[:300]
         _set_progress(project_id, job_id, status="failed", progress=0, current_stage=f"分析失败：{error}", error=error)

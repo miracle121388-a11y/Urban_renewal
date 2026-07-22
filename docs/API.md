@@ -90,7 +90,35 @@ Content-Type: application/json
 
 问题清单与复核统计：`GET /api/projects/{project_id}/issues`。
 
-### 5. 获取交付物
+### 5. 数字孪生、知识检索与方案推演
+
+获取项目的街区、建筑、关联问题、100 条模拟访谈聚合与三套方案：
+
+```http
+GET /api/projects/{project_id}/twin
+```
+
+检索规范知识库，`q` 和 `category` 均为可选参数：
+
+```http
+GET /api/knowledge?q=无障碍&category=无障碍
+```
+
+按预算（万元）和更新目标运行方案推演：
+
+```http
+POST /api/projects/{project_id}/simulations
+Content-Type: application/json
+
+{
+  "budget": 1800,
+  "objective": "提升居民满意度"
+}
+```
+
+响应包含三套方案的预算可行性、资金缺口和目标匹配度。该结果为前期演示测算，不替代工程造价咨询。
+
+### 6. 获取交付物
 
 - `GET /api/projects/{project_id}/report.pdf`
 - `GET /api/projects/{project_id}/report.md`
@@ -105,6 +133,9 @@ JSON 导出适合接入机构项目管理、GIS 或数据中台。
 | GET | `/api/health` | 服务、数据库和分析模式健康检查 |
 | GET | `/api/demo` | 内置只读示例 |
 | GET | `/api/projects` | 项目列表 |
+| GET | `/api/projects/{id}/twin` | 建筑级街区数字档案 |
+| GET | `/api/knowledge` | 规范知识检索与分类统计 |
+| POST | `/api/projects/{id}/simulations` | 预算与目标驱动的方案推演 |
 | DELETE | `/api/projects/{id}/uploads/{file_id}` | 删除资料并使旧结果失效 |
 | DELETE | `/api/projects/{id}` | 删除非示例项目及本地文件；运行中的项目返回 `409` |
 

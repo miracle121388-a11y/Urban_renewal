@@ -149,4 +149,97 @@ export interface ProjectDetail {
   latest_job: AnalysisJob | null;
 }
 
-export type ViewKey = "overview" | "evidence" | "diagnosis" | "needs" | "strategies" | "report";
+export interface TwinIssue {
+  id: number;
+  building_id: number;
+  source_issue_id: string | null;
+  type: string;
+  description: string;
+  severity: "high" | "medium" | "low";
+  confidence: number;
+  evidence: string;
+  status: string;
+}
+
+export interface TwinBuilding {
+  id: number;
+  block_id: number;
+  code: string;
+  name: string;
+  latitude: number;
+  longitude: number;
+  height: number;
+  age: number;
+  structure_type: string;
+  condition_score: number;
+  historical_level: string;
+  risk_level: "高" | "中" | "低";
+  photo_url: string;
+  ai_description: string;
+  issues: TwinIssue[];
+}
+
+export interface TwinPlan {
+  id: number;
+  block_id: number;
+  code: string;
+  name: string;
+  objective: string;
+  budget: number;
+  duration: string;
+  total_score: number;
+  resident_score: number;
+  economic_score: number;
+  culture_score: number;
+  feasibility_score: number;
+  actions: string[];
+  before_label: string;
+  after_label: string;
+}
+
+export interface DigitalTwin {
+  ready: boolean;
+  block: {
+    id: number;
+    project_id: number;
+    name: string;
+    location: string;
+    latitude: number;
+    longitude: number;
+    construction_year: number;
+    area: number;
+    population: number;
+    historical_value: string;
+    current_status: string;
+  };
+  buildings: TwinBuilding[];
+  issues: (TwinIssue & { building_code: string })[];
+  needs: { need: string; count: number; priority: number }[];
+  plans: TwinPlan[];
+  stats: { building_count: number; issue_count: number; interview_count: number; archive_completeness: number };
+}
+
+export interface Regulation {
+  id: number;
+  title: string;
+  category: string;
+  content: string;
+  source: string;
+  tags: string;
+  created_at: string;
+}
+
+export interface KnowledgeBase {
+  items: Regulation[];
+  categories: { name: string; count: number }[];
+  stats: { documents: number; categories: number; indexed: number; last_updated: string };
+  retrieval_note: string;
+}
+
+export interface SimulationResult extends TwinPlan {
+  feasible: boolean;
+  fit_score: number;
+  budget_gap: number;
+}
+
+export type ViewKey = "overview" | "evidence" | "twin" | "diagnosis" | "needs" | "strategies" | "knowledge" | "report";

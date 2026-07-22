@@ -1,4 +1,4 @@
-import type { AnalysisJob, Issue, IssueReviewPayload, Project, ProjectDetail } from "../types";
+import type { AnalysisJob, DigitalTwin, Issue, IssueReviewPayload, KnowledgeBase, Project, ProjectDetail, SimulationResult } from "../types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE || "").replace(/\/$/, "");
 
@@ -45,6 +45,19 @@ export const api = {
   analyze: (id: number) => request<{ message: string; job: AnalysisJob }>(`/api/projects/${id}/analyze`, { method: "POST" }),
   getJob: (id: number) => request<AnalysisJob>(`/api/jobs/${id}`),
   listJobs: (projectId: number) => request<{ items: AnalysisJob[] }>(`/api/projects/${projectId}/jobs`),
+  getTwin: (projectId: number) => request<DigitalTwin>(`/api/projects/${projectId}/twin`),
+  getKnowledge: (query = "", category = "") => {
+    const params = new URLSearchParams();
+    if (query) params.set("q", query);
+    if (category) params.set("category", category);
+    return request<KnowledgeBase>(`/api/knowledge${params.size ? `?${params}` : ""}`);
+  },
+  simulate: (projectId: number, budget: number, objective: string) =>
+    request<{ items: SimulationResult[]; recommended: string | null; assumption: string }>(`/api/projects/${projectId}/simulations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ budget, objective }),
+    }),
   reviewIssue: (projectId: number, issueId: string, payload: IssueReviewPayload) =>
     request<{ items: Issue[] }>(`/api/projects/${projectId}/issues/${encodeURIComponent(issueId)}`, {
       method: "PATCH",

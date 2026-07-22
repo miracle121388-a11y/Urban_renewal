@@ -1,5 +1,7 @@
 import {
   BarChart3,
+  BookOpenCheck,
+  Boxes,
   ClipboardList,
   FileText,
   FolderSearch2,
@@ -16,9 +18,11 @@ import type { Project, ViewKey } from "../types";
 const navigation: { key: ViewKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "overview", label: "综合研判", icon: LayoutDashboard },
   { key: "evidence", label: "资料与证据", icon: ImageIcon },
+  { key: "twin", label: "数字孪生", icon: Boxes },
   { key: "diagnosis", label: "空间诊断", icon: FolderSearch2 },
   { key: "needs", label: "居民需求", icon: MessageSquareText },
   { key: "strategies", label: "方案比选", icon: BarChart3 },
+  { key: "knowledge", label: "城市知识库", icon: BookOpenCheck },
   { key: "report", label: "诊断报告", icon: FileText },
 ];
 
@@ -41,7 +45,7 @@ export function Sidebar({
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-[246px] flex-col border-r border-slate-200/80 bg-white/90 px-4 py-5 backdrop-blur-xl lg:flex">
       <div className="px-2"><Brand /></div>
 
-      <nav className="mt-9 space-y-1">
+      <nav className="mt-7 space-y-1">
         <p className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">研判工作台</p>
         {navigation.map((item) => {
           const Icon = item.icon;

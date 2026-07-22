@@ -126,6 +126,15 @@ def init_db() -> None:
         )
     seed_demo_project()
     ensure_demo_job()
+    # The digital-twin store is kept in its own module so it can later be
+    # swapped for PostgreSQL/PostGIS without coupling the core project tables.
+    from .twin import ensure_project_twin, init_twin_schema
+
+    init_twin_schema()
+    with connection() as conn:
+        demo = conn.execute("SELECT id FROM projects WHERE is_demo = 1 LIMIT 1").fetchone()
+    if demo:
+        ensure_project_twin(int(demo["id"]))
 
 
 def seed_demo_project() -> None:

@@ -50,6 +50,11 @@ class IssueReviewUpdate(BaseModel):
     severity: str | None = Field(default=None, pattern="^(high|medium|low)$")
 
 
+class SimulationRequest(BaseModel):
+    budget: float = Field(default=1800, ge=100, le=100000)
+    objective: str = Field(default="提升居民满意度", max_length=40)
+
+
 @router.get("/health")
 def health() -> dict[str, Any]:
     with connection() as conn:
@@ -73,7 +78,7 @@ def capabilities() -> dict[str, Any]:
             {"kind": "text", "extensions": ["txt", "md"]},
             {"kind": "pdf", "extensions": ["pdf"], "note": "支持可提取文字的 PDF，扫描件需外接 OCR"},
         ],
-        "workflows": ["analysis_jobs", "issue_review", "pdf_report", "markdown_report", "json_export"],
+        "workflows": ["analysis_jobs", "issue_review", "digital_twin", "knowledge_retrieval", "scenario_simulation", "pdf_report", "markdown_report", "json_export"],
         "limits": {"max_upload_mb": MAX_UPLOAD_MB, "max_files_per_request": 20, "vision_images_per_run": 4},
         "disclaimer": "AI 结果用于前期研判，必须经过专业人员复核。",
     }
@@ -200,6 +205,33 @@ def get_project(project_id: int) -> dict[str, Any]:
         "ai_mode": analysis.get("summary", {}).get("ai_mode", "openai" if live_ai_enabled() else "rules"),
         "latest_job": dict(latest_job) if latest_job else None,
     }
+
+
+@router.get("/projects/{project_id}/twin")
+def get_project_twin(project_id: int) -> dict[str, Any]:
+    project = _require_project(project_id)
+    if project["status"] != "completed":
+        raise HTTPException(409, "项目诊断完成后才能生成数字孪生档案")
+    from .twin import twin_payload
+
+    return twin_payload(project_id)
+
+
+@router.get("/knowledge")
+def get_knowledge(q: str = "", category: str = "") -> dict[str, Any]:
+    from .twin import knowledge_payload
+
+    return knowledge_payload(q, category)
+
+
+@router.post("/projects/{project_id}/simulations")
+def simulate_project(project_id: int, payload: SimulationRequest) -> dict[str, Any]:
+    project = _require_project(project_id)
+    if project["status"] != "completed":
+        raise HTTPException(409, "项目诊断完成后才能进行方案推演")
+    from .twin import simulate_payload
+
+    return simulate_payload(project_id, payload.budget, payload.objective.strip() or "综合平衡")
 
 
 @router.post("/projects/{project_id}/uploads", status_code=201)

@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { ArrowUpRight, Check, Clock3, Coins, Crown, Gauge, Layers3 } from "lucide-react";
+import { ArrowUpRight, Check, Clock3, Coins, Crown, Gauge, Layers3, LoaderCircle, Play, SlidersHorizontal } from "lucide-react";
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart, ResponsiveContainer } from "recharts";
-import type { Priority, Strategy } from "../types";
+import type { Priority, SimulationResult, Strategy } from "../types";
+import { api } from "../lib/api";
 import { cn } from "../lib/cn";
 import { Badge, Card, SectionHeading } from "./ui";
 
@@ -31,14 +32,34 @@ export function StrategyCards({ strategies, compact = false }: { strategies: Str
   );
 }
 
-export function StrategiesPage({ strategies, priorities }: { strategies: Strategy[]; priorities: Priority[] }) {
+export function StrategiesPage({ projectId, strategies, priorities }: { projectId: number; strategies: Strategy[]; priorities: Priority[] }) {
   const [activeId, setActiveId] = useState(strategies.find((item) => item.recommended)?.id || strategies[0]?.id);
+  const [budget, setBudget] = useState(1800);
+  const [objective, setObjective] = useState("提升居民满意度");
+  const [results, setResults] = useState<SimulationResult[]>([]);
+  const [simulating, setSimulating] = useState(false);
   const active = strategies.find((item) => item.id === activeId) || strategies[0];
   const radarData = Object.entries(active.scores).map(([dimension, score]) => ({ dimension, score, fullMark: 100 }));
+  const simulate = async () => {
+    setSimulating(true);
+    try {
+      const response = await api.simulate(projectId, budget, objective);
+      setResults(response.items);
+      if (response.recommended) setActiveId(response.recommended);
+    } finally { setSimulating(false); }
+  };
 
   return (
     <div className="animate-in space-y-7">
       <SectionHeading eyebrow="Scenario planning" title="更新策略与方案比选" description="针对不同发展取向形成三套可执行方案，并通过五维模型进行综合评价。" />
+      <Card className="overflow-hidden border-pine-200 bg-gradient-to-r from-pine-50/80 via-white to-white">
+        <div className="grid gap-5 p-5 lg:grid-cols-[1fr_1fr_auto] lg:items-end">
+          <label><span className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500"><Coins size={12} />可用预算</span><div className="flex items-center gap-3"><input type="range" min="500" max="3000" step="100" value={budget} onChange={(event) => setBudget(Number(event.target.value))} className="h-1.5 flex-1 accent-pine-700" /><span className="min-w-[84px] rounded-xl bg-white px-3 py-2 text-center text-xs font-semibold ring-1 ring-slate-200">{budget.toLocaleString()} 万</span></div></label>
+          <label><span className="mb-2 flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[.14em] text-slate-500"><SlidersHorizontal size={12} />更新目标</span><select value={objective} onChange={(event) => setObjective(event.target.value)} className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-medium outline-none focus:border-pine-400"><option>提升居民满意度</option><option>激活公共空间</option><option>保护历史文化</option><option>综合平衡</option></select></label>
+          <button onClick={() => void simulate()} disabled={simulating} className="flex h-10 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-xs font-semibold text-white transition hover:bg-pine-800 disabled:opacity-60">{simulating ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={14} />}运行 AI 推演</button>
+        </div>
+        {results.length > 0 && <div className="grid border-t border-pine-100 bg-white/70 sm:grid-cols-3">{results.map((result, index) => <button key={result.code} onClick={() => setActiveId(result.code)} className={cn("flex items-center justify-between border-b border-slate-100 px-5 py-4 text-left last:border-0 sm:border-b-0 sm:border-r", index === 0 && "bg-pine-50/60")}><div><p className="text-[10px] text-slate-400">方案 {result.code} · {result.feasible ? "预算内可实施" : `资金缺口 ${result.budget_gap} 万`}</p><p className="mt-1 text-xs font-semibold">{result.name}</p></div><span className={cn("text-xl font-bold", result.feasible ? "text-pine-700" : "text-slate-400")}>{result.fit_score}</span></button>)}</div>}
+      </Card>
       <StrategyCards strategies={strategies} />
       <div className="grid gap-5 lg:grid-cols-[.82fr_1.18fr]">
         <Card className="p-5">
@@ -74,4 +95,3 @@ export function StrategiesPage({ strategies, priorities }: { strategies: Strateg
 function Info({ icon: Icon, label, value }: { icon: typeof Coins; label: string; value: string }) {
   return <div className="flex items-center gap-3 rounded-xl border border-slate-100 p-3"><span className="grid h-8 w-8 place-items-center rounded-lg bg-slate-50 text-slate-500"><Icon size={15} /></span><div><p className="text-[9px] text-slate-400">{label}</p><p className="mt-1 text-xs font-semibold">{value}</p></div></div>;
 }
-

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, BarChart3, FileText, LayoutDashboard, LoaderCircle, Map, RefreshCw, WifiOff, X } from "lucide-react";
+import { AlertCircle, BarChart3, Boxes, FileText, LayoutDashboard, LoaderCircle, Map, RefreshCw, WifiOff, X } from "lucide-react";
 import { api } from "./lib/api";
 import type { IssueReviewPayload, Project, ProjectDetail, ViewKey } from "./types";
 import { Sidebar } from "./components/Sidebar";
@@ -12,13 +12,15 @@ import { DiagnosisPage } from "./components/Diagnosis";
 import { NeedsPage } from "./components/Needs";
 import { StrategiesPage } from "./components/Strategies";
 import { ReportPage } from "./components/Report";
+import { DigitalTwinPage } from "./components/DigitalTwin";
+import { KnowledgePage } from "./components/Knowledge";
 import { Button } from "./components/ui";
 import { cn } from "./lib/cn";
 
 export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [detail, setDetail] = useState<ProjectDetail | null>(null);
-  const [view, setView] = useState<ViewKey>("overview");
+  const [view, setView] = useState<ViewKey>(() => viewFromPath(window.location.pathname));
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [fatal, setFatal] = useState("");
@@ -66,6 +68,12 @@ export default function App() {
   useEffect(() => { void bootstrap(); }, [bootstrap]);
 
   useEffect(() => {
+    const onPopState = () => setView(viewFromPath(window.location.pathname));
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+
+  useEffect(() => {
     const project = detail?.project;
     if (!project || !["queued", "analyzing"].includes(project.status)) return;
     const timer = window.setInterval(async () => {
@@ -90,6 +98,7 @@ export default function App() {
 
   const selectProject = async (id: number) => {
     setView("overview");
+    window.history.pushState({}, "", "/dashboard");
     await loadProject(id);
   };
 
@@ -183,6 +192,10 @@ export default function App() {
   };
 
   const showError = (error: unknown) => setNotice({ type: "error", message: error instanceof Error ? error.message : "操作失败，请重试" });
+  const changeView = (next: ViewKey) => {
+    setView(next);
+    window.history.pushState({}, "", pathForView(next, detail?.project.id));
+  };
 
   if (fatal) {
     return <ConnectionError message={fatal} onRetry={bootstrap} />;
@@ -190,14 +203,14 @@ export default function App() {
 
   return (
     <div className="min-h-screen">
-      <Sidebar view={view} onView={setView} projects={projects} activeProjectId={detail?.project.id} onProject={(id) => void selectProject(id)} onCreate={() => setNewProjectOpen(true)} />
+      <Sidebar view={view} onView={changeView} projects={projects} activeProjectId={detail?.project.id} onProject={(id) => void selectProject(id)} onCreate={() => setNewProjectOpen(true)} />
       <div className="lg:pl-[246px]">
         <Topbar project={detail?.project} aiMode={detail?.ai_mode || "mock"} onDemo={() => void openDemo()} onCreate={() => setNewProjectOpen(true)} onManage={() => setProjectManagementOpen(true)} />
         <main className="mx-auto min-h-[calc(100vh-70px)] max-w-[1580px] px-4 py-6 pb-24 sm:px-7 lg:px-9 lg:py-8">
-          {loading && !detail ? <LoadingScreen /> : detail ? <Workspace detail={detail} view={view} onView={setView} busy={busy} onUpload={uploadFiles} onDelete={deleteFile} onAnalyze={analyze} onReview={reviewIssue} /> : <LoadingScreen />}
+          {loading && !detail ? <LoadingScreen /> : detail ? <Workspace detail={detail} view={view} onView={changeView} busy={busy} onUpload={uploadFiles} onDelete={deleteFile} onAnalyze={analyze} onReview={reviewIssue} /> : <LoadingScreen />}
         </main>
       </div>
-      <MobileNav view={view} onView={setView} />
+      <MobileNav view={view} onView={changeView} />
       <NewProjectModal open={newProjectOpen} onClose={() => setNewProjectOpen(false)} onCreate={createProject} />
       <ProjectManagementModal open={projectManagementOpen} project={detail?.project || null} onClose={() => setProjectManagementOpen(false)} onUpdate={updateProject} onDelete={deleteProject} />
       {notice && <Toast type={notice.type} message={notice.message} onClose={() => setNotice(null)} />}
@@ -216,6 +229,7 @@ function Workspace({ detail, view, onView, busy, onUpload, onDelete, onAnalyze, 
   onReview: (issueId: string, payload: IssueReviewPayload) => Promise<void>;
 }) {
   const { project, files, analysis } = detail;
+  if (view === "knowledge") return <KnowledgePage />;
   if (["queued", "analyzing"].includes(project.status)) return <AnalysisProgress project={project} />;
   const complete = project.status === "completed" && Boolean(analysis.summary && analysis.issues && analysis.needs && analysis.strategies);
   if (!complete) {
@@ -225,9 +239,10 @@ function Workspace({ detail, view, onView, busy, onUpload, onDelete, onAnalyze, 
     </>;
   }
   if (view === "evidence") return <EvidencePage files={files} onUpload={onUpload} />;
+  if (view === "twin") return <DigitalTwinPage project={project} onView={onView} />;
   if (view === "diagnosis") return <DiagnosisPage project={project} issues={analysis.issues!} onReview={onReview} />;
   if (view === "needs") return <NeedsPage needs={analysis.needs!} />;
-  if (view === "strategies") return <StrategiesPage strategies={analysis.strategies!} priorities={analysis.priorities!} />;
+  if (view === "strategies") return <StrategiesPage projectId={project.id} strategies={analysis.strategies!} priorities={analysis.priorities!} />;
   if (view === "report") return <ReportPage project={project} analysis={analysis} available={detail.report_available} />;
   return <Overview project={project} files={files} analysis={analysis} onView={onView} />;
 }
@@ -242,7 +257,7 @@ function ConnectionError({ message, onRetry }: { message: string; onRetry: () =>
 
 const mobileItems: { key: ViewKey; label: string; icon: typeof Map }[] = [
   { key: "overview", label: "研判", icon: LayoutDashboard },
-  { key: "diagnosis", label: "地图", icon: Map },
+  { key: "twin", label: "孪生", icon: Boxes },
   { key: "strategies", label: "方案", icon: BarChart3 },
   { key: "report", label: "报告", icon: FileText },
 ];
@@ -253,4 +268,20 @@ function MobileNav({ view, onView }: { view: ViewKey; onView: (view: ViewKey) =>
 
 function Toast({ type, message, onClose }: { type: "error" | "success"; message: string; onClose: () => void }) {
   return <div className={cn("fixed right-5 top-20 z-[60] flex max-w-sm items-center gap-3 rounded-xl border bg-white px-4 py-3 text-xs shadow-lift animate-in", type === "error" ? "border-red-200 text-red-700" : "border-emerald-200 text-emerald-800")}><span className={cn("h-2 w-2 shrink-0 rounded-full", type === "error" ? "bg-red-500" : "bg-emerald-500")} /><span className="flex-1 font-medium">{message}</span><button onClick={onClose} className="text-slate-400"><X size={14} /></button></div>;
+}
+
+function viewFromPath(path: string): ViewKey {
+  if (path.startsWith("/knowledge")) return "knowledge";
+  if (path.startsWith("/simulator")) return "strategies";
+  if (path.endsWith("/issues")) return "diagnosis";
+  if (path.startsWith("/building/") || path.startsWith("/block/")) return "twin";
+  return "overview";
+}
+
+function pathForView(view: ViewKey, projectId?: number): string {
+  if (view === "knowledge") return "/knowledge";
+  if (view === "strategies") return "/simulator";
+  if (view === "twin") return `/block/${projectId || 1}`;
+  if (view === "diagnosis") return `/block/${projectId || 1}/issues`;
+  return view === "overview" ? "/dashboard" : `/dashboard?view=${view}`;
 }
