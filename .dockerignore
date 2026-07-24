@@ -1,0 +1,12 @@
+.git/
+.github/
+**/.env
+**/__pycache__/
+**/*.py[cod]
+**/node_modules/
+**/dist/
+**/*.tsbuildinfo
+backend/data/
+backend/generated/
+backend/static/uploads/
+prompt.md

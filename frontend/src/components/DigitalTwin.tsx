@@ -10,6 +10,12 @@ const footprintPositions = [
   [46, 43], [70, 49], [10, 73], [40, 72], [73, 75],
 ];
 
+const planAfterImages: Record<string, string> = {
+  A: "/static/demo/nanjing-public-space-after-a.png",
+  B: "/static/demo/nanjing-public-space-after-b.png",
+  C: "/static/demo/nanjing-public-space-after-c.png",
+};
+
 export function DigitalTwinPage({ project, onView }: { project: Project; onView: (view: ViewKey) => void }) {
   const [data, setData] = useState<DigitalTwinData | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -102,7 +108,7 @@ export function DigitalTwinPage({ project, onView }: { project: Project; onView:
           {plan && <div className="grid lg:grid-cols-[1.25fr_.75fr]">
             <div className="grid min-h-[310px] grid-cols-2">
               <VisualState title="Before" label={plan.before_label} image="/static/demo/nanjing-public-space.png" before />
-              <VisualState title="After" label={plan.after_label} image="/static/demo/nanjing-public-space.png" />
+              <VisualState title="After" label={plan.after_label} image={planAfterImages[plan.code] || "/static/demo/nanjing-public-space.png"} />
             </div>
             <div className="border-t border-slate-100 p-6 lg:border-l lg:border-t-0"><Badge tone="green">方案 {plan.code} · 数字推演</Badge><h3 className="mt-3 text-xl font-semibold">{plan.name}</h3><div className="mt-5 grid grid-cols-2 gap-3"><Summary label="估算投资" value={`${plan.budget.toLocaleString()}万元`} /><Summary label="综合评分" value={`${plan.total_score}分`} /></div><p className="mt-5 text-[10px] font-bold uppercase tracking-[.16em] text-slate-400">空间行动包</p><div className="mt-3 space-y-2">{plan.actions.map((action) => <div key={action} className="flex items-center gap-2 text-[11px] text-slate-600"><span className="grid h-5 w-5 place-items-center rounded-full bg-pine-50 text-pine-700"><ArrowRight size={10} /></span>{action}</div>)}</div><Button className="mt-6 w-full" onClick={() => onView("strategies")}>进入完整方案比选 <ArrowRight size={14} /></Button></div>
           </div>}
@@ -116,4 +122,4 @@ function Stat({ icon: Icon, value, label, note }: { icon: typeof Building2; valu
 function LayerButton({ active, onClick, icon: Icon, label }: { active: boolean; onClick: () => void; icon: typeof Activity; label: string }) { return <button onClick={onClick} className={cn("flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[10px] font-medium", active ? "bg-white text-ink" : "text-white/45 hover:text-white")}><Icon size={12} />{label}</button>; }
 function MiniMetric({ icon: Icon, label, value }: { icon: typeof Ruler; label: string; value: string }) { return <div className="rounded-xl border border-white/10 bg-white/[.03] p-3"><Icon size={13} className="text-pine-300" /><p className="mt-2 text-[9px] text-white/35">{label}</p><p className="mt-1 text-xs font-semibold">{value}</p></div>; }
 function Summary({ label, value }: { label: string; value: string }) { return <div className="rounded-xl bg-slate-50 p-3"><p className="text-[9px] text-slate-400">{label}</p><p className="mt-1 text-sm font-semibold">{value}</p></div>; }
-function VisualState({ title, label, image, before = false }: { title: string; label: string; image: string; before?: boolean }) { return <div className="relative min-h-[300px] overflow-hidden"><img src={api.assetUrl(image)} className={cn("absolute inset-0 h-full w-full object-cover", before ? "grayscale-[.45] brightness-75" : "saturate-[1.2] brightness-105")} alt={label} /><div className={cn("absolute inset-0", before ? "bg-slate-900/20" : "bg-gradient-to-t from-pine-950/50 via-transparent to-pine-300/10")} />{!before && <><i className="absolute bottom-20 left-[18%] h-12 w-12 rounded-full bg-emerald-400/35 blur-sm" /><i className="absolute bottom-16 right-[22%] h-16 w-16 rounded-full bg-emerald-300/30 blur-md" /></>}<div className="absolute inset-x-4 bottom-4 rounded-xl border border-white/25 bg-black/30 p-3 text-white backdrop-blur-sm"><p className="text-[9px] font-bold uppercase tracking-[.18em] text-white/60">{title}</p><p className="mt-1 text-xs font-semibold">{label}</p></div></div>; }
+function VisualState({ title, label, image, before = false }: { title: string; label: string; image: string; before?: boolean }) { return <div className="relative min-h-[300px] overflow-hidden"><img src={api.assetUrl(image)} className={cn("absolute inset-0 h-full w-full object-cover", before && "saturate-[.72] brightness-[.82]")} alt={label} /><div className={cn("absolute inset-0", before ? "bg-slate-900/15" : "bg-gradient-to-t from-slate-950/35 via-transparent to-transparent")} /><div className="absolute inset-x-4 bottom-4 rounded-xl border border-white/25 bg-black/30 p-3 text-white backdrop-blur-sm"><p className="text-[9px] font-bold uppercase tracking-[.18em] text-white/60">{title}</p><p className="mt-1 text-xs font-semibold">{label}</p></div></div>; }
